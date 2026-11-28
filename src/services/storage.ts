@@ -1,0 +1,238 @@
+import type {
+  AnimalId,
+  DifficultyLevel,
+  FruitId,
+  LearningRecord,
+  RabbitStyle,
+  RewardSnapshot,
+} from '../core/types';
+import { ALL_KNOWLEDGE_POINTS } from '../math/statistics';
+import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES } from './customization';
+
+const STORAGE_KEY = 'number-adventure-save';
+/** V1.6 存档版本。V1.5 及以前无河边队列与水果染色字段，迁移时补安全默认值。 */
+export const SAVE_VERSION = 6;
+
+export function createEmptyRecord(): LearningRecord {
+  const knowledgeStats = {} as LearningRecord['knowledgeStats'];
+  for (const point of ALL_KNOWLEDGE_POINTS) {
+    knowledgeStats[point] = { total: 0, firstTryCorrect: 0 };
+  }
+  return {
+    version: SAVE_VERSION,
+    totalCoins: 0,
+    totalCarrots: 0,
+    openedChests: 0,
+    rabbitStyle: 'snow',
+    outfit: {},
+    ownedAccessories: [],
+    unlockedAnimals: [],
+    cheeringAnimals: [],
+    correctStreak: 0,
+    rabbitTint: null,
+    fruitCollection: {},
+    eatenFruitCount: 0,
+    rewardSnapshots: [],
+    lastChallengeId: '',
+    totalActiveAnswerMs: 0,
+    validSubmissionCount: 0,
+    levelRestarts: 0,
+    completedLevels: [],
+    bestStars: {},
+    currentDifficulty: 1 as DifficultyLevel,
+    questionCount: 10,
+    soundEnabled: true,
+    reducedMotion: false,
+    totalQuestions: 0,
+    totalFirstTryCorrect: 0,
+    totalWrong: 0,
+    totalDurationMs: 0,
+    knowledgeStats,
+    wrongBook: [],
+    lastStudyDate: '',
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function safeNumber(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function safeSnapshots(value: unknown): RewardSnapshot[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is RewardSnapshot =>
+    isPlainObject(item) && typeof item.challengeId === 'string' && typeof item.carrots === 'number',
+  ).slice(0, 20);
+}
+
+function safeStyle(value: unknown): RabbitStyle {
+  return typeof value === 'string' && RABBIT_STYLES.some((style) => style.id === value)
+    ? value as RabbitStyle
+    : 'snow';
+}
+
+function safeAnimals(value: unknown): AnimalId[] {
+  if (!Array.isArray(value)) return [];
+  const valid = new Set(ANIMALS.map((animal) => animal.id));
+  return value.filter((id): id is AnimalId => typeof id === 'string' && valid.has(id as AnimalId));
+}
+
+/** 河边队列最多保留 20 只；旧档没有队列时用已认识动物回填 */
+function safeCheeringAnimals(value: unknown, fallback: AnimalId[]): AnimalId[] {
+  if (!Array.isArray(value)) return fallback.slice(0, MAX_CHEERING_ANIMALS);
+  const valid = new Set(ANIMALS.map((animal) => animal.id));
+  return value
+    .filter((id): id is AnimalId => typeof id === 'string' && valid.has(id as AnimalId))
+    .slice(0, MAX_CHEERING_ANIMALS);
+}
+
+function safeFruitId(value: unknown): FruitId | null {
+  return typeof value === 'string' && FRUITS.some((fruit) => fruit.id === value)
+    ? value as FruitId
+    : null;
+}
+
+function safeFruitCollection(value: unknown): Partial<Record<FruitId, number>> {
+  if (!isPlainObject(value)) return {};
+  const collection: Partial<Record<FruitId, number>> = {};
+  for (const fruit of FRUITS) {
+    const count = value[fruit.id];
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+      collection[fruit.id] = Math.floor(count);
+    }
+  }
+  return collection;
+}
+
+/**
+ * 迁移规则：
+ * - 任何旧版本的胡萝卜、金币、已完成关卡都原样保留。
+ * - V1.1 的蝴蝶皮肤数据不展示、不补发，饰品库存与穿戴从空开始。
+ * - V1.2 的宝箱、已拥有饰品、穿戴、奖励快照全部保留。V1.2 存档版本号也是 1，
+ *   因此用「是否含宝箱字段」判别，而不是单看版本号，避免误删历史资产。
+ * - 新字段缺失一律回落安全默认值，不重算历史奖励。
+ */
+export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
+  const empty = createEmptyRecord();
+  const hasChestData = 'openedChests' in parsed || 'outfit' in parsed ||
+    'ownedAccessories' in parsed || 'rewardSnapshots' in parsed;
+  const knowledgeStats = { ...empty.knowledgeStats };
+  if (isPlainObject(parsed.knowledgeStats)) {
+    for (const point of ALL_KNOWLEDGE_POINTS) {
+      const stat = parsed.knowledgeStats[point];
+      if (isPlainObject(stat)) {
+        knowledgeStats[point] = {
+          total: safeNumber(stat.total),
+          firstTryCorrect: safeNumber(stat.firstTryCorrect),
+        };
+      }
+    }
+  }
+  return {
+    ...empty,
+    version: SAVE_VERSION,
+    totalCoins: safeNumber(parsed.totalCoins),
+    totalCarrots: safeNumber(parsed.totalCarrots),
+    // V1.2 及以后才有宝箱概念；旧版本没有字段时保持 0，不按历史胡萝卜补发
+    openedChests: hasChestData ? Math.max(0, Math.floor(safeNumber(parsed.openedChests))) : 0,
+    rabbitStyle: safeStyle(parsed.rabbitStyle),
+    outfit: hasChestData && isPlainObject(parsed.outfit) ? (parsed.outfit as LearningRecord['outfit']) : {},
+    ownedAccessories: hasChestData && Array.isArray(parsed.ownedAccessories)
+      ? (parsed.ownedAccessories as LearningRecord['ownedAccessories'])
+      : [],
+    unlockedAnimals: safeAnimals(parsed.unlockedAnimals),
+    cheeringAnimals: safeCheeringAnimals(parsed.cheeringAnimals, safeAnimals(parsed.unlockedAnimals)),
+    correctStreak: Math.max(0, Math.floor(safeNumber(parsed.correctStreak))),
+    rabbitTint: safeFruitId(parsed.rabbitTint),
+    fruitCollection: safeFruitCollection(parsed.fruitCollection),
+    eatenFruitCount: Math.max(0, Math.floor(safeNumber(parsed.eatenFruitCount))),
+    rewardSnapshots: hasChestData ? safeSnapshots(parsed.rewardSnapshots) : [],
+    lastChallengeId: typeof parsed.lastChallengeId === 'string' ? parsed.lastChallengeId : '',
+    totalActiveAnswerMs: safeNumber(parsed.totalActiveAnswerMs),
+    validSubmissionCount: Math.max(0, Math.floor(safeNumber(parsed.validSubmissionCount))),
+    levelRestarts: Math.max(0, Math.floor(safeNumber(parsed.levelRestarts))),
+    completedLevels: Array.isArray(parsed.completedLevels)
+      ? parsed.completedLevels.filter((item): item is string => typeof item === 'string')
+      : [],
+    bestStars: isPlainObject(parsed.bestStars)
+      ? (parsed.bestStars as LearningRecord['bestStars'])
+      : {},
+    currentDifficulty: (Math.min(8, Math.max(1, Math.floor(safeNumber(parsed.currentDifficulty, 1))) || 1)) as DifficultyLevel,
+    questionCount: parsed.questionCount === 5 ? 5 : 10,
+    soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
+    reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : false,
+    totalQuestions: Math.max(0, Math.floor(safeNumber(parsed.totalQuestions))),
+    totalFirstTryCorrect: Math.max(0, Math.floor(safeNumber(parsed.totalFirstTryCorrect))),
+    totalWrong: Math.max(0, Math.floor(safeNumber(parsed.totalWrong))),
+    totalDurationMs: Math.max(0, safeNumber(parsed.totalDurationMs)),
+    knowledgeStats,
+    wrongBook: Array.isArray(parsed.wrongBook)
+      ? (parsed.wrongBook as LearningRecord['wrongBook'])
+      : [],
+    lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : '',
+  };
+}
+
+export function loadRecord(): LearningRecord {
+  const empty = createEmptyRecord();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return empty;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) return empty;
+    const version = safeNumber(parsed.version, 0);
+    // 版本号必须有意义，且不能来自未来版本
+    if (version < 1 || version > SAVE_VERSION) return empty;
+    return migrateRecord(parsed);
+  } catch {
+    return empty;
+  }
+}
+
+export function saveRecord(record: LearningRecord): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 彻底清空存档 */
+export function clearRecord(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // 存储不可用时无需处理
+  }
+}
+
+/**
+ * 清除学习记录但保留资产：金币、胡萝卜、宝箱、饰品与当前穿戴。
+ * 学习进度、统计、错题与奖励快照清空。
+ */
+export function clearLearningProgress(record: LearningRecord): LearningRecord {
+  const fresh = createEmptyRecord();
+  return {
+    ...record,
+    version: SAVE_VERSION,
+    completedLevels: [],
+    bestStars: {},
+    totalQuestions: 0,
+    totalFirstTryCorrect: 0,
+    totalWrong: 0,
+    totalDurationMs: 0,
+    totalActiveAnswerMs: 0,
+    validSubmissionCount: 0,
+    levelRestarts: 0,
+    correctStreak: 0,
+    knowledgeStats: fresh.knowledgeStats,
+    wrongBook: [],
+    rewardSnapshots: [],
+    lastChallengeId: '',
+    lastStudyDate: '',
+  };
+}

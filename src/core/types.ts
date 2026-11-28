@@ -1,0 +1,208 @@
+export type DifficultyLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+export type Operator = '+' | '-';
+
+/** 小兔子的五种本体造型，开局全部可选，与饰品叠加 */
+export type RabbitStyle = 'snow' | 'cream' | 'tea' | 'gray' | 'milk';
+
+/** 六种水果，花金币购买后吃掉点亮图鉴 */
+export type FruitId = 'apple' | 'banana' | 'grape' | 'strawberry' | 'orange' | 'watermelon';
+
+/** 河边加油的小动物朋友 */
+export type AnimalId = 'bear' | 'fox' | 'deer' | 'squirrel' | 'rabbit' | 'frog' | 'duck' | 'owl';
+
+/** 饰品可穿戴的部位。同一部位只保留一件，新选中的会替换旧的。 */
+export type AccessorySlot = 'hat' | 'clothes' | 'pants' | 'skirt' | 'shoes' | 'bowtie' | 'glasses' | 'backpack';
+
+/** 速度档：相对本难度阈值分为从容、普通、快速三档 */
+export type SpeedTier = 'relaxed' | 'normal' | 'fast';
+
+/** 一次通关的胡萝卜奖励快照，用于幂等与追溯 */
+export interface RewardSnapshot {
+  challengeId: string;
+  algorithmVersion: number;
+  level: DifficultyLevel;
+  totalActiveAnswerSeconds: number;
+  questionCount: number;
+  rewardSeconds: number;
+  speedTier: SpeedTier;
+  rangeMin: number;
+  rangeMax: number;
+  carrots: number;
+}
+
+/** 饰品配色：main 主色、dark 描边色、light 高光色 */
+export interface AccessoryColor {
+  name: string;
+  main: string;
+  dark: string;
+  light: string;
+}
+
+/** 已穿戴在兔子身上的一件饰品 */
+export interface EquippedAccessory {
+  slot: AccessorySlot;
+  colorName: string;
+  label: string;
+}
+
+/** 宝箱开出的一件可选饰品 */
+export interface ChestOption {
+  slot: AccessorySlot;
+  colorName: string;
+  label: string;
+}
+
+/** 各部位当前穿戴情况，未穿戴的部位缺省 */
+export type Outfit = Partial<Record<AccessorySlot, EquippedAccessory>>;
+
+export type KnowledgePoint =
+  | 'add10'
+  | 'sub10'
+  | 'add20NoCarry'
+  | 'sub20NoBorrow'
+  | 'add20Carry'
+  | 'sub20Borrow'
+  | 'chain10'
+  | 'chain20';
+
+export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';
+
+export interface HintVisual {
+  type: HintVisualType;
+  groups?: { count: number; label: string; tone: 'apple' | 'ball' | 'carrot' }[];
+  frames?: {
+    first: number;
+    second: number;
+    takeAway?: number;
+    label: string;
+  };
+  parts?: { value: number; label: string }[];
+  chain?: { steps: { expression: string; result: number }[] };
+}
+
+export interface QuestionHint {
+  title: string;
+  steps: string[];
+  visual: HintVisual;
+}
+
+export interface Question {
+  id: string;
+  operandA: number;
+  operandB: number;
+  operator: Operator;
+  /** 第三个操作数，仅三数连加减题目使用。 */
+  operandC?: number;
+  /** 第二个运算符，仅三数连加减题目使用。 */
+  operator2?: Operator;
+  /** 前两步的中间结果，仅三数连加减题目使用。 */
+  intermediate?: number;
+  expression: string;
+  answer: number;
+  options: number[];
+  difficulty: DifficultyLevel;
+  knowledgePoint: KnowledgePoint;
+  hint: QuestionHint;
+}
+
+export interface RandomSource {
+  next(): number;
+}
+
+export interface LevelConfig {
+  level: DifficultyLevel;
+  name: string;
+  shortName: string;
+  description: string;
+  example: string;
+}
+
+export interface QuestionAttempt {
+  questionId: string;
+  knowledgePoint: KnowledgePoint;
+  firstTryCorrect: boolean;
+  wrongCount: number;
+  usedHint: boolean;
+  /** 倒计时结束仍未作答，本题不发金币 */
+  timedOut?: boolean;
+  difficulty: DifficultyLevel;
+  expression: string;
+  answer: number;
+  timestamp: number;
+}
+
+export interface LevelResult {
+  level: DifficultyLevel;
+  stage: number;
+  totalQuestions: number;
+  firstTryCorrect: number;
+  wrongCount: number;
+  stars: number;
+  coinsEarned: number;
+  firstCompletion: boolean;
+  durationMs: number;
+  attempts: QuestionAttempt[];
+}
+
+export interface KnowledgeStat {
+  point: KnowledgePoint;
+  label: string;
+  total: number;
+  firstTryCorrect: number;
+  accuracy: number;
+}
+
+export interface LearningRecord {
+  version: number;
+  totalCoins: number;
+  totalCarrots: number;
+  /** 已开启的宝箱数，累计胡萝卜每满 100 根可开一个 */
+  openedChests: number;
+  /** 兔子当前造型，开局五款全解锁，可随时更换 */
+  rabbitStyle: RabbitStyle;
+  /** 兔子当前穿戴的饰品，按部位保存 */
+  outfit: Outfit;
+  /** 已拥有的饰品列表（衣橱），按部位+颜色去重；当前穿戴是其中一部分 */
+  ownedAccessories: EquippedAccessory[];
+  /** 已认识动物的种类图鉴，去重，用于主页里 8 种的收集进度 */
+  unlockedAnimals: AnimalId[];
+  /** 站在河边的动物队列，可重复，最多 20 只，超出淘汰最早的一只 */
+  cheeringAnimals: AnimalId[];
+  /** 当前连续答对题数，答错清零；达到难度门槛时认识一只新动物并清零 */
+  correctStreak: number;
+  /** 最近吃下的水果，兔子本体毛色随它改变；null 为原本造型色 */
+  rabbitTint: FruitId | null;
+  /** 已吃过水果的图鉴，按水果种类累计次数 */
+  fruitCollection: Partial<Record<FruitId, number>>;
+  /** 累计吃掉的水果数，决定聪明值与称号 */
+  eatenFruitCount: number;
+  /** 已发放奖励快照，challengeId 幂等；仅保留最近若干条 */
+  rewardSnapshots: RewardSnapshot[];
+  /** 最近一次通关的 challengeId，用于重复结算幂等判断 */
+  lastChallengeId: string;
+  /** 累计有效答题时长（毫秒），只统计可交互提交，排除动画/提示/暂停/后台 */
+  totalActiveAnswerMs: number;
+  /** 累计有效提交次数，用于学习报告的平均有效提交耗时 */
+  validSubmissionCount: number;
+  /** 累计关卡重来次数（答错回退次数） */
+  levelRestarts: number;
+  completedLevels: string[];
+  bestStars: Record<string, number>;
+  currentDifficulty: DifficultyLevel;
+  questionCount: 5 | 10;
+  soundEnabled: boolean;
+  reducedMotion: boolean;
+  totalQuestions: number;
+  totalFirstTryCorrect: number;
+  totalWrong: number;
+  totalDurationMs: number;
+  knowledgeStats: Record<KnowledgePoint, { total: number; firstTryCorrect: number }>;
+  wrongBook: {
+    expression: string;
+    answer: number;
+    knowledgePoint: KnowledgePoint;
+    timestamp: number;
+  }[];
+  lastStudyDate: string;
+}

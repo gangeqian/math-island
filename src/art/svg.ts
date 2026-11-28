@@ -1,0 +1,641 @@
+import type { AccessoryColor, AccessorySlot, FruitId, Outfit, RabbitStyle } from '../core/types';
+import { colorByName } from '../services/chest';
+import { fruitById, styleById } from '../services/customization';
+
+const NS = 'http://www.w3.org/2000/svg';
+
+let svgIdSeed = 0;
+function uniqueId(prefix: string): string {
+  svgIdSeed += 1;
+  return `${prefix}${svgIdSeed}`;
+}
+
+function wrap(viewBox: string, content: string, className = ''): string {
+  return `<svg xmlns="${NS}" viewBox="${viewBox}" class="${className}" aria-hidden="true">${content}</svg>`;
+}
+
+/** 上装：圆领短袖上衣，覆盖身体上半部 */
+function clothesLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-clothes">
+    <path d="M50 100 Q70 96 90 100 Q102 104 101 118 L97 139 Q70 147 43 139 L39 118 Q38 104 50 100 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M58 100 Q70 113 82 100" fill="none" stroke="${color.dark}" stroke-width="2"/>
+    <path d="M46 108 Q40 112 42 122 M94 108 Q100 112 98 122" fill="none" stroke="${color.dark}" stroke-width="2" stroke-linecap="round"/>
+    <path d="M52 128 Q70 134 88 128" fill="none" stroke="${color.light}" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+  </g>`;
+}
+
+/** 下装：短裤，两条裤腿分开 */
+function pantsLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-pants">
+    <path d="M44 126 Q70 134 96 126 L95 153 Q84 157 73 148 L70 143 L67 148 Q56 157 45 153 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M70 134 L70 143" fill="none" stroke="${color.dark}" stroke-width="2"/>
+    <path d="M50 134 Q58 138 64 138 M76 138 Q82 138 90 134" fill="none" stroke="${color.light}" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  </g>`;
+}
+
+/** 下装：展开的裙摆，裤装与裙装同时存在时画在外层 */
+function skirtLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-skirt">
+    <path d="M48 122 Q70 130 92 122 L107 156 Q70 164 33 156 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M55 128 L48 156 M70 130 L70 160 M85 128 L92 156" fill="none" stroke="${color.dark}" stroke-width="1.6" opacity="0.5"/>
+    <path d="M42 150 Q70 158 98 150" fill="none" stroke="${color.light}" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+  </g>`;
+}
+
+/** 鞋子：覆盖两只脚 */
+function shoesLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-shoes">
+    <ellipse cx="49" cy="155" rx="19.5" ry="11.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <ellipse cx="91" cy="155" rx="19.5" ry="11.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <path d="M36 153 Q49 148 62 153 M78 153 Q91 148 104 153" fill="none" stroke="${color.light}" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+  </g>`;
+}
+
+/** 帽子：戴在两耳之间的头顶 */
+function hatLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-hat">
+    <path d="M51 57 Q49 32 70 32 Q91 32 89 57 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <ellipse cx="70" cy="58" rx="33" ry="7.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <circle cx="70" cy="33" r="5.5" fill="${color.light}" stroke="${color.dark}" stroke-width="1.5"/>
+    <path d="M58 44 Q70 40 82 44" fill="none" stroke="${color.light}" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+  </g>`;
+}
+
+/** 领结：戴在胸前 */
+function bowtieLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-bowtie">
+    <path d="M70 108 L54 100 L54 116 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M70 108 L86 100 L86 116 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="70" cy="108" r="5" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
+  </g>`;
+}
+
+/** 眼镜：架在眼睛上 */
+function glassesLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-glasses">
+    <circle cx="56" cy="68" r="12" fill="#FFFFFF" fill-opacity="0.25" stroke="${color.dark}" stroke-width="2.6"/>
+    <circle cx="84" cy="68" r="12" fill="#FFFFFF" fill-opacity="0.25" stroke="${color.dark}" stroke-width="2.6"/>
+    <path d="M68 68 Q70 65 72 68" fill="none" stroke="${color.dark}" stroke-width="2.6"/>
+    <path d="M44 66 L36 62 M96 66 L104 62" fill="none" stroke="${color.dark}" stroke-width="2.6" stroke-linecap="round"/>
+  </g>`;
+}
+
+/** 背包：背在身侧 */
+function backpackLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-backpack">
+    <path d="M104 100 Q122 100 122 120 L122 140 Q122 148 113 148 L104 148 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M104 112 Q122 112 122 116" fill="none" stroke="${color.dark}" stroke-width="1.8"/>
+    <rect x="107" y="124" width="11" height="12" rx="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4"/>
+    <path d="M108 100 Q108 90 116 92" fill="none" stroke="${color.dark}" stroke-width="2.4"/>
+  </g>`;
+}
+
+/** 按造型绘制两只耳朵：垂耳圆润下垂、圆耳短小、长耳挺拔 */
+function earsLayer(fur: string, furShade: string, inner: string, earType: 'flop' | 'round' | 'long'): string {
+  if (earType === 'flop') {
+    return `<path d="M52 56 C30 50 20 70 26 92 C31 106 45 100 52 82 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+      <path d="M49 62 C33 60 28 74 33 88 C37 96 45 90 49 78 Z" fill="${inner}"/>
+      <path d="M88 56 C110 50 120 70 114 92 C109 106 95 100 88 82 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+      <path d="M91 62 C107 60 112 74 107 88 C103 96 95 90 91 78 Z" fill="${inner}"/>`;
+  }
+  if (earType === 'round') {
+    return `<circle cx="49" cy="40" r="19" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+      <circle cx="49" cy="40" r="11" fill="${inner}"/>
+      <circle cx="91" cy="40" r="19" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+      <circle cx="91" cy="40" r="11" fill="${inner}"/>`;
+  }
+  return `<path d="M50 56 C40 18 43 -2 55 -2 C66 -2 65 28 62 56 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+    <path d="M54 50 C48 20 50 6 56 6 C61 6 60 28 58 50 Z" fill="${inner}"/>
+    <path d="M90 56 C100 18 97 -2 85 -2 C74 -2 75 28 78 56 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
+    <path d="M86 50 C92 20 90 6 84 6 C79 6 80 28 82 50 Z" fill="${inner}"/>`;
+}
+
+/** 奶茶斑点的脸上的小斑点 */
+function spotsLayer(shade: string): string {
+  return `<g class="acc-spots"><ellipse cx="50" cy="60" rx="4.5" ry="3.2" transform="rotate(-25 50 60)" fill="${shade}" opacity="0.7"/>
+    <ellipse cx="92" cy="55" rx="3.6" ry="2.6" transform="rotate(20 92 55)" fill="${shade}" opacity="0.7"/>
+    <ellipse cx="47" cy="93" rx="3" ry="2.2" fill="${shade}" opacity="0.55"/></g>`;
+}
+
+/**
+ * 小兔子 SVG。outfit 为当前穿戴的饰品，按部位绘制，替换时只改变对应部位。
+ * style 为兔子本体造型（默认 snow 保持旧调用与 logo 不变），可与饰品叠加。
+ */
+export function rabbitSvg(
+  mood: 'idle' | 'jump' | 'happy' = 'idle',
+  outfit: Outfit = {},
+  style: RabbitStyle = 'snow',
+  tint: FruitId | null = null,
+): string {
+  const def = styleById(style);
+  // 吃过水果后本体毛色换成水果色，耳朵内侧与阴影用同色系浅深两档
+  const fruit = tint ? fruitById(tint) : null;
+  const fur = fruit?.color ?? def.fur;
+  const furShade = fruit?.dark ?? def.furShade;
+  const earInner = fruit?.light ?? def.earInner;
+  const shadowId = uniqueId('rbShadow');
+  const bodyId = uniqueId('rbBody');
+  const tilt = mood === 'jump' ? 'rotate(-10 70 100)' : mood === 'happy' ? 'rotate(3 70 100)' : '';
+  const eye = mood === 'happy'
+    ? '<path d="M50 68 Q56 61 62 68 M78 68 Q84 61 90 68" fill="none" stroke="#3D3230" stroke-width="3.2" stroke-linecap="round"/>'
+    : '<ellipse cx="56" cy="68" rx="5" ry="6" fill="#3D3230"/><circle cx="57.6" cy="66" r="1.8" fill="#fff"/><ellipse cx="84" cy="68" rx="5" ry="6" fill="#3D3230"/><circle cx="85.6" cy="66" r="1.8" fill="#fff"/>';
+  // 饰品按从里到外顺序绘制：裤子、裙子、上衣、身体、鞋子、帽子、领结、眼镜、背包。
+  const pants = outfit.pants ? pantsLayer(colorByName(outfit.pants.colorName)) : '';
+  const skirt = outfit.skirt ? skirtLayer(colorByName(outfit.skirt.colorName)) : '';
+  const clothes = outfit.clothes ? clothesLayer(colorByName(outfit.clothes.colorName)) : '';
+  const shoes = outfit.shoes ? shoesLayer(colorByName(outfit.shoes.colorName)) : '';
+  const hat = outfit.hat ? hatLayer(colorByName(outfit.hat.colorName)) : '';
+  const bowtie = outfit.bowtie ? bowtieLayer(colorByName(outfit.bowtie.colorName)) : '';
+  const glasses = outfit.glasses ? glassesLayer(colorByName(outfit.glasses.colorName)) : '';
+  const backpack = outfit.backpack ? backpackLayer(colorByName(outfit.backpack.colorName)) : '';
+  const ears = earsLayer(fur, furShade, earInner, def.earType);
+  const spots = def.spots ? spotsLayer(furShade) : '';
+  return wrap('0 0 140 175', `
+    <defs>
+      <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#6B4B35" flood-opacity="0.25"/>
+      </filter>
+      <linearGradient id="${bodyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${fur}"/><stop offset="100%" stop-color="${furShade}"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="70" cy="165" rx="38" ry="7" fill="#3D6B4A" opacity="0.18"/>
+    <g transform="${tilt}" filter="url(#${shadowId})">
+      <circle cx="114" cy="122" r="13" fill="${fur}"/>
+      <ellipse cx="49" cy="153" rx="18" ry="10" fill="${fur}"/>
+      <ellipse cx="91" cy="153" rx="18" ry="10" fill="${fur}"/>
+      ${shoes}
+      <ellipse cx="70" cy="122" rx="34" ry="37" fill="url(#${bodyId})"/>
+      ${pants}
+      ${skirt}
+      ${ears}
+      ${clothes}
+      <circle cx="70" cy="75" r="38" fill="url(#${bodyId})"/>
+      ${spots}
+      ${eye}
+      <ellipse cx="45" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
+      <ellipse cx="95" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
+      <path d="M63 80 Q70 86 77 80 Q70 78 63 80 Z" fill="#F27A8D"/>
+      <path d="M70 85 Q64 92 58 86 M70 85 Q76 92 82 86" fill="none" stroke="#B77C7C" stroke-width="2.2" stroke-linecap="round"/>
+      ${glasses}
+      <ellipse cx="52" cy="119" rx="8" ry="14" transform="rotate(12 52 119)" fill="${fur}"/>
+      <ellipse cx="88" cy="119" rx="8" ry="14" transform="rotate(-12 88 119)" fill="${fur}"/>
+      <path d="M48 101 Q70 112 92 101 L90 110 Q70 119 50 110 Z" fill="#FFB84D"/>
+      <circle cx="70" cy="110" r="4.5" fill="#FFD97A" stroke="#E99A28" stroke-width="1"/>
+      ${bowtie}
+      ${backpack}
+      ${hat}
+    </g>
+  `, 'rabbit-svg');
+}
+
+/** 单独展示的一件饰品图标，用于宝箱选项卡片 */
+export function accessoryIconSvg(slot: AccessorySlot, colorName = '蜜桃粉'): string {
+  const color = colorByName(colorName);
+  let art = '';
+  if (slot === 'hat') {
+    art = `<path d="M8 32 Q8 10 24 10 Q40 10 40 32 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="4" y="31" width="40" height="8" rx="4" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <circle cx="24" cy="9" r="4" fill="${color.light}" stroke="${color.dark}" stroke-width="1.5"/>`;
+  } else if (slot === 'clothes') {
+    art = `<path d="M16 8 L8 14 L13 22 L17 19 L17 40 L31 40 L31 19 L35 22 L40 14 L32 8 Q24 15 16 8 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M17 30 Q24 34 31 30" fill="none" stroke="${color.light}" stroke-width="2.5" stroke-linecap="round"/>`;
+  } else if (slot === 'pants') {
+    art = `<path d="M13 7 L35 7 L34 36 L26 36 L24 20 L22 36 L14 36 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M13 13 L35 13" stroke="${color.dark}" stroke-width="1.6"/>`;
+  } else if (slot === 'skirt') {
+    art = `<path d="M17 8 L31 8 L40 38 L8 38 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M16 14 L11 36 M24 14 L24 37 M32 14 L37 36" stroke="${color.light}" stroke-width="2" opacity="0.65"/>`;
+  } else if (slot === 'shoes') {
+    art = `<path d="M6 18 Q6 10 16 10 L20 24 Q26 28 26 34 L6 34 Q2 28 6 18 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M42 18 Q42 10 32 10 L28 24 Q22 28 22 34 L42 34 Q46 28 42 18 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M10 30 Q16 27 22 30 M26 30 Q32 27 38 30" fill="none" stroke="${color.light}" stroke-width="2" stroke-linecap="round"/>`;
+  } else if (slot === 'bowtie') {
+    art = `<path d="M24 22 L8 13 L8 31 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M24 22 L40 13 L40 31 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="24" cy="22" r="6" fill="${color.light}" stroke="${color.dark}" stroke-width="2"/>`;
+  } else if (slot === 'glasses') {
+    art = `<circle cx="14" cy="22" r="10" fill="#FFFFFF" fill-opacity="0.3" stroke="${color.dark}" stroke-width="2.6"/>
+      <circle cx="34" cy="22" r="10" fill="#FFFFFF" fill-opacity="0.3" stroke="${color.dark}" stroke-width="2.6"/>
+      <path d="M24 22 Q24 19 26 22 M4 20 L0 17 M44 20 L48 17" fill="none" stroke="${color.dark}" stroke-width="2.6" stroke-linecap="round"/>`;
+  } else {
+    // backpack
+    art = `<path d="M12 10 Q24 8 36 10 Q40 10 40 18 L40 36 Q40 40 36 40 L12 40 Q8 40 8 36 L8 18 Q8 10 12 10 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M8 20 Q24 22 40 20" fill="none" stroke="${color.dark}" stroke-width="1.8"/>
+      <rect x="17" y="26" width="14" height="12" rx="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
+      <path d="M17 10 Q17 3 24 4 Q31 3 31 10" fill="none" stroke="${color.dark}" stroke-width="2.4"/>`;
+  }
+  return wrap('0 0 48 44', art, 'accessory-icon');
+}
+
+export function chestSvg(open: boolean): string {
+  const lid = open
+    ? '<g transform="rotate(-72 22 60)"><path d="M20 58 Q20 24 48 22 L112 22 Q140 24 140 58 Z" fill="#A9713F" stroke="#7A4B28" stroke-width="3"/><path d="M28 52 Q28 30 50 29 L110 29 Q132 30 132 52 Z" fill="#C68A50" opacity="0.7"/></g>'
+    : '<path d="M20 58 Q20 24 48 22 L112 22 Q140 24 140 58 Z" fill="#A9713F" stroke="#7A4B28" stroke-width="3"/><path d="M28 52 Q28 30 50 29 L110 29 Q132 30 132 52 Z" fill="#C68A50" opacity="0.7"/>';
+  const glow = open
+    ? '<ellipse cx="80" cy="58" rx="58" ry="26" fill="#FFE07A" opacity="0.75"/><path d="M80 16 L86 31 L102 33 L90 44 L94 60 L80 52 L66 60 L70 44 L58 33 L74 31 Z" fill="#FFF0A8" opacity="0.9"/>'
+    : '';
+  return wrap('0 0 160 140', `
+    <defs>
+      <filter id="chShadow" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#5B3C22" flood-opacity="0.3"/>
+      </filter>
+    </defs>
+    <ellipse cx="80" cy="132" rx="58" ry="8" fill="#356B3A" opacity="0.2"/>
+    ${glow}
+    <g filter="url(#chShadow)">
+      ${lid}
+      <rect x="20" y="58" width="120" height="64" rx="9" fill="#9A6234" stroke="#70401F" stroke-width="3"/>
+      <rect x="28" y="66" width="104" height="48" rx="5" fill="#B87D45" opacity="0.75"/>
+      <path d="M46 66 L46 114 M114 66 L114 114" stroke="#E5B65C" stroke-width="6" opacity="0.85"/>
+      <rect x="68" y="52" width="24" height="26" rx="5" fill="#F6C343" stroke="#C88A16" stroke-width="2.5"/>
+      <circle cx="80" cy="64" r="4" fill="#8A5A20"/>
+    </g>
+  `, 'chest-svg');
+}
+
+export function stoneSvg(variant = 0): string {
+  const tones = [
+    ['#E1D0B6', '#BBA687'],
+    ['#D6CBBE', '#A99A8A'],
+    ['#E5D2B0', '#BCA57E'],
+  ];
+  const [light, dark] = tones[variant % tones.length];
+  return wrap('0 0 120 76', `
+    <defs>
+      <linearGradient id="stG${variant}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${light}"/><stop offset="100%" stop-color="${dark}"/>
+      </linearGradient>
+      <filter id="stSh${variant}" x="-20%" y="-20%" width="140%" height="150%">
+        <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#1B5D80" flood-opacity="0.3"/>
+      </filter>
+    </defs>
+    <ellipse cx="60" cy="68" rx="44" ry="6" fill="#1D6E9C" opacity="0.22"/>
+    <g filter="url(#stSh${variant})">
+      <path d="M12 54 Q8 30 34 20 Q56 10 82 18 Q108 24 110 48 Q112 64 88 66 L34 66 Q14 64 12 54 Z" fill="url(#stG${variant})" stroke="#9E8A6B" stroke-width="2.5"/>
+      <path d="M24 36 Q44 22 70 26" fill="none" stroke="#FFF7E8" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+      <ellipse cx="88" cy="46" rx="8" ry="4" fill="#9E8A6B" opacity="0.35"/>
+    </g>
+  `, 'stone-svg');
+}
+
+export function cloudSvg(): string {
+  return wrap('0 0 180 80', `
+    <g fill="#FFFFFF" opacity="0.95">
+      <ellipse cx="54" cy="48" rx="42" ry="24"/>
+      <ellipse cx="94" cy="36" rx="38" ry="30"/>
+      <ellipse cx="132" cy="50" rx="36" ry="22"/>
+      <rect x="44" y="48" width="98" height="20" rx="10"/>
+    </g>
+    <ellipse cx="92" cy="68" rx="62" ry="6" fill="#B8E4F7" opacity="0.45"/>
+  `, 'cloud-svg');
+}
+
+export function treeSvg(variant = 0): string {
+  const greens = [
+    ['#7CC65A', '#4E9E3C'],
+    ['#8FD36A', '#57A847'],
+    ['#6FBB54', '#3F8E35'],
+  ];
+  const [light, dark] = greens[variant % greens.length];
+  return wrap('0 0 120 170', `
+    <defs>
+      <linearGradient id="trG${variant}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${light}"/><stop offset="100%" stop-color="${dark}"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="60" cy="162" rx="34" ry="6" fill="#3D7A37" opacity="0.2"/>
+    <path d="M52 160 L52 96 L68 96 L68 160 Z" fill="#9A6B3F"/>
+    <path d="M60 96 L60 152" stroke="#7A4F2C" stroke-width="3"/>
+    <circle cx="60" cy="74" r="42" fill="url(#trG${variant})"/>
+    <circle cx="32" cy="92" r="27" fill="url(#trG${variant})"/>
+    <circle cx="88" cy="90" r="28" fill="url(#trG${variant})"/>
+    <circle cx="48" cy="52" r="24" fill="${light}" opacity="0.55"/>
+  `, 'tree-svg');
+}
+
+export function flowerSvg(color = '#FF8FA3'): string {
+  return wrap('0 0 44 56', `
+    <path d="M22 52 L22 28" stroke="#4E9E3C" stroke-width="3" stroke-linecap="round"/>
+    <path d="M22 42 Q12 38 10 46 Q18 48 22 42 Z" fill="#69B84F"/>
+    <g fill="${color}">
+      <ellipse cx="22" cy="11" rx="7" ry="10"/>
+      <ellipse cx="22" cy="29" rx="7" ry="10"/>
+      <ellipse cx="13" cy="20" rx="10" ry="7"/>
+      <ellipse cx="31" cy="20" rx="10" ry="7"/>
+    </g>
+    <circle cx="22" cy="20" r="6" fill="#FFD166" stroke="#E9A93B" stroke-width="1.5"/>
+  `, 'flower-svg');
+}
+
+function fruitBase(body: string, className: string): string {
+  return wrap('0 0 44 46', body, className);
+}
+
+export function appleSvg(): string {
+  return fruitBase(`
+    <path d="M22 13 C12 6 4 14 6 26 C8 38 17 43 22 39 C27 43 36 38 38 26 C40 14 32 6 22 13 Z" fill="#F2635F" stroke="#D44845" stroke-width="1.5"/>
+    <path d="M22 13 Q22 6 28 4" stroke="#7A5230" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <path d="M24 9 Q31 3 36 8 Q30 14 24 9 Z" fill="#6DBE52"/>
+    <ellipse cx="14" cy="20" rx="4" ry="6" fill="#FFFFFF" opacity="0.45" transform="rotate(-20 14 20)"/>
+  `, 'apple-svg');
+}
+
+export function ballSvg(): string {
+  return fruitBase(`
+    <circle cx="22" cy="23" r="18" fill="#63B8F0" stroke="#3E95CE" stroke-width="1.5"/>
+    <path d="M8 14 Q22 30 36 14 M8 32 Q22 16 36 32" fill="none" stroke="#DFF4FF" stroke-width="3" opacity="0.8"/>
+    <circle cx="15" cy="15" r="5" fill="#FFFFFF" opacity="0.55"/>
+  `, 'ball-svg');
+}
+
+export function carrotSvg(): string {
+  return wrap('0 0 44 52', `
+    <path d="M22 18 L10 46 Q22 52 34 46 Z" fill="#F59A3C" stroke="#DB7D24" stroke-width="1.5"/>
+    <path d="M16 32 L14 44 M22 30 L22 48 M28 32 L30 44" stroke="#DB7D24" stroke-width="1.5" opacity="0.6"/>
+    <path d="M22 20 Q14 8 8 10 Q14 20 22 20 Z M22 20 Q30 8 36 10 Q30 20 22 20 Z M22 20 Q22 6 22 4 Q18 12 22 20 Z" fill="#69B84F"/>
+  `, 'carrot-svg');
+}
+
+export function starSvg(filled = true): string {
+  return wrap('0 0 44 44', `
+    <path d="M22 3 L28 15 L41 17 L31 26 L34 39 L22 33 L10 39 L13 26 L3 17 L16 15 Z"
+      fill="${filled ? '#FFD447' : '#E8E4D8'}"
+      stroke="${filled ? '#E9A825' : '#CFC9BA'}" stroke-width="2" stroke-linejoin="round"/>
+    ${filled ? '<path d="M18 14 L22 9 L26 14" fill="none" stroke="#FFF3B0" stroke-width="2.5" stroke-linecap="round"/>' : ''}
+  `, 'star-svg');
+}
+
+export function coinSvg(): string {
+  return wrap('0 0 44 44', `
+    <defs><linearGradient id="coinG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFE07A"/><stop offset="100%" stop-color="#E9A825"/></linearGradient></defs>
+    <circle cx="22" cy="22" r="19" fill="url(#coinG)" stroke="#C88715" stroke-width="2"/>
+    <circle cx="22" cy="22" r="13" fill="none" stroke="#FFF0B0" stroke-width="2.5" opacity="0.9"/>
+    <path d="M22 13 L25 19 L32 20 L27 25 L28 32 L22 29 L16 32 L17 25 L12 20 L19 19 Z" fill="#FFF3B8"/>
+  `, 'coin-svg');
+}
+
+export function tenFrameSvg(filled: number, total: number, takeAway = 0, label = ''): string {
+  const slots = Array.from({ length: 10 }, (_, index) => {
+    const count = Math.min(Math.max(filled - index, 0), 1);
+    const removed = index >= filled - takeAway && takeAway > 0 && index < filled;
+    return `<rect x="${8 + (index % 5) * 34}" y="${34 + Math.floor(index / 5) * 34}" width="28" height="28" rx="6" fill="${count ? (removed ? '#FFD9D9' : '#FFD166') : '#FFFFFF'}" stroke="#B7D8E8" stroke-width="2"/>${count ? `<circle cx="${22 + (index % 5) * 34}" cy="${48 + Math.floor(index / 5) * 34}" r="9" fill="${removed ? '#F29191' : '#F6A93B'}"/>` : ''}`;
+  }).join('');
+  const extra = Math.max(0, Math.min(total - 10, 10));
+  const extraSlots = extra === 0 ? '' : Array.from({ length: extra }, (_, index) =>
+    `<circle cx="${22 + index * 34}" cy="112" r="11" fill="#F6A93B" stroke="#D98B26" stroke-width="1.5"/>`,
+  ).join('');
+  return wrap('0 0 190 130', `
+    <text x="95" y="20" text-anchor="middle" font-size="14" fill="#4A6B7C" font-family="sans-serif">${label}</text>
+    ${slots}${extraSlots}
+  `, 'ten-frame-svg');
+}
+
+export function logoRabbitSvg(): string {
+  return wrap('0 0 260 240', `
+    <defs>
+      <radialGradient id="logoGlow"><stop offset="0%" stop-color="#FFF7C2" stop-opacity="0.9"/><stop offset="100%" stop-color="#FFF7C2" stop-opacity="0"/></radialGradient>
+    </defs>
+    <circle cx="130" cy="120" r="112" fill="url(#logoGlow)"/>
+    <g transform="translate(60 34) scale(1.0)">${rabbitSvg('happy').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</g>
+  `, 'logo-rabbit-svg');
+}
+
+/** 六种水果图标：苹果、香蕉、葡萄、草莓、橙子、西瓜 */
+export function fruitSvg(id: string): string {
+  let art = '';
+  if (id === 'apple') {
+    art = `<path d="M22 14 C12 6 4 14 6 26 C8 38 17 43 22 39 C27 43 36 38 38 26 C40 14 32 6 22 14 Z" fill="#F2635F" stroke="#C93E3B" stroke-width="1.6"/>
+      <path d="M22 14 Q22 6 28 4" stroke="#7A5230" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M24 9 Q31 3 36 8 Q30 14 24 9 Z" fill="#6DBE52"/>
+      <ellipse cx="14" cy="21" rx="4" ry="6" fill="#FFFFFF" opacity="0.45" transform="rotate(-20 14 21)"/>`;
+  } else if (id === 'banana') {
+    art = `<path d="M8 12 Q12 40 34 40 Q26 46 16 40 Q6 33 8 12 Z" fill="#FFD447" stroke="#D3A417" stroke-width="1.6"/>
+      <path d="M9 14 Q13 35 30 39" fill="none" stroke="#FFF0A0" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M8 12 L6 8 M34 40 L38 42" stroke="#8A6B3F" stroke-width="2.4" stroke-linecap="round"/>`;
+  } else if (id === 'grape') {
+    art = `<path d="M22 12 Q22 6 28 5" stroke="#7A5230" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M24 8 Q32 3 36 9 Q29 15 24 8 Z" fill="#6DBE52"/>
+      <g fill="#B388FF" stroke="#7B54B8" stroke-width="1.2">
+        <circle cx="18" cy="20" r="6"/><circle cx="28" cy="20" r="6"/>
+        <circle cx="23" cy="29" r="6"/><circle cx="33" cy="29" r="6"/>
+        <circle cx="13" cy="29" r="6"/><circle cx="23" cy="38" r="6"/>
+      </g>
+      <circle cx="16" cy="18" r="2" fill="#FFFFFF" opacity="0.6"/>`;
+  } else if (id === 'strawberry') {
+    art = `<path d="M22 14 C10 14 8 24 12 32 C16 41 22 44 22 44 C22 44 28 41 32 32 C36 24 34 14 22 14 Z" fill="#FF6B81" stroke="#C93E55" stroke-width="1.6"/>
+      <path d="M13 15 Q22 10 31 15 Q28 20 22 17 Q16 20 13 15 Z" fill="#6DBE52"/>
+      <g fill="#FFE07A"><circle cx="17" cy="25" r="1.5"/><circle cx="27" cy="25" r="1.5"/><circle cx="22" cy="32" r="1.5"/><circle cx="16" cy="35" r="1.2"/><circle cx="28" cy="35" r="1.2"/></g>`;
+  } else if (id === 'orange') {
+    art = `<circle cx="22" cy="25" r="16" fill="#FF9F45" stroke="#CE7018" stroke-width="1.6"/>
+      <path d="M22 9 Q22 5 26 4" stroke="#7A5230" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M24 7 Q31 3 34 9 Q28 13 24 7 Z" fill="#6DBE52"/>
+      <ellipse cx="15" cy="19" rx="3.5" ry="5" fill="#FFFFFF" opacity="0.45" transform="rotate(-25 15 19)"/>
+      <path d="M22 25 L22 40 M22 25 L9 18 M22 25 L35 18" stroke="#FFD9A0" stroke-width="1.4" opacity="0.7"/>`;
+  } else {
+    art = `<path d="M8 12 Q22 6 36 12 Q34 40 22 44 Q10 40 8 12 Z" fill="#5AC86E" stroke="#2F9446" stroke-width="1.6"/>
+      <path d="M8 12 Q22 6 36 12" fill="none" stroke="#2F9446" stroke-width="2"/>
+      <g fill="#3B2B2B"><ellipse cx="17" cy="20" rx="1.6" ry="2.4"/><ellipse cx="27" cy="20" rx="1.6" ry="2.4"/><ellipse cx="22" cy="30" rx="1.6" ry="2.4"/><ellipse cx="16" cy="36" rx="1.4" ry="2"/><ellipse cx="28" cy="36" rx="1.4" ry="2"/></g>
+      <path d="M13 14 Q22 18 31 14" fill="none" stroke="#B6EBBF" stroke-width="2" opacity="0.8"/>`;
+  }
+  return fruitBase(art, 'fruit-svg');
+}
+
+/** 一只站在河边加油的小动物，每种都有各自的脸型、耳朵、尾巴与专属细节 */
+export function animalSvg(id: string, gift: 'flower' | 'star' = 'flower'): string {
+  const tones: Record<string, { body: string; belly: string; dark: string }> = {
+    bear: { body: '#B98A5E', belly: '#E7CDA8', dark: '#8A5F36' },
+    fox: { body: '#F08A4B', belly: '#FFF0D9', dark: '#B85C24' },
+    deer: { body: '#C98A56', belly: '#F5DCC0', dark: '#8A5A30' },
+    squirrel: { body: '#D98C50', belly: '#F7D9B5', dark: '#9B5D2C' },
+    rabbit: { body: '#F2E9DC', belly: '#FFFFFF', dark: '#BCAE9C' },
+    frog: { body: '#7CC65A', belly: '#E6F6CE', dark: '#4E9E3C' },
+    duck: { body: '#FFD166', belly: '#FFF0B8', dark: '#D3A417' },
+    owl: { body: '#A98467', belly: '#EAD9C6', dark: '#6F5340' },
+  };
+  const t = tones[id] ?? tones.bear;
+  const bodyId = uniqueId('anBody');
+  const shadeId = uniqueId('anShade');
+  let art = '';
+
+  if (id === 'bear') {
+    art = `
+      <circle cx="27" cy="25" r="11" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <circle cx="27" cy="25" r="6" fill="#F3B9AF"/>
+      <circle cx="65" cy="25" r="11" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <circle cx="65" cy="25" r="6" fill="#F3B9AF"/>
+      <ellipse cx="46" cy="69" rx="25" ry="24" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="73" rx="15" ry="16" fill="${t.belly}" opacity="0.92"/>
+      <ellipse cx="29" cy="87" rx="10" ry="7" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="63" cy="87" rx="10" ry="7" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <circle cx="46" cy="43" r="22" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="38" cy="41" rx="3.2" ry="4" fill="#3D3230"/><circle cx="39" cy="39.5" r="1.2" fill="#fff"/>
+      <ellipse cx="54" cy="41" rx="3.2" ry="4" fill="#3D3230"/><circle cx="55" cy="39.5" r="1.2" fill="#fff"/>
+      <ellipse cx="46" cy="52" rx="9" ry="7" fill="${t.belly}"/>
+      <ellipse cx="46" cy="49" rx="4.5" ry="3.2" fill="#4A3328"/>
+      <path d="M46 52 L46 56 M46 56 Q42 59 39 55 M46 56 Q50 59 53 55" fill="none" stroke="#6B4A32" stroke-width="1.5" stroke-linecap="round"/>
+      <ellipse cx="29" cy="51" rx="4" ry="2.6" fill="#FF9BB0" opacity="0.5"/>
+      <ellipse cx="63" cy="51" rx="4" ry="2.6" fill="#FF9BB0" opacity="0.5"/>`;
+  } else if (id === 'fox') {
+    art = `
+      <path d="M66 79 Q93 78 88 48 Q84 30 70 38 Q82 48 76 64 Q72 75 62 73 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <path d="M86 42 Q88 32 78 34 Q84 40 82 50 Q86 48 86 42 Z" fill="#FFF3E2"/>
+      <ellipse cx="46" cy="68" rx="22" ry="23" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="72" rx="13" ry="15" fill="${t.belly}"/>
+      <path d="M25 30 L23 8 L42 26 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <path d="M29 27 L27 15 L38 26 Z" fill="#F6BBA6"/>
+      <path d="M67 30 L69 8 L50 26 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <path d="M63 27 L65 15 L54 26 Z" fill="#F6BBA6"/>
+      <path d="M24 30 Q46 16 68 30 L62 53 Q46 65 30 53 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <path d="M30 42 Q38 55 46 56 Q54 55 62 42 Q58 60 46 63 Q34 60 30 42 Z" fill="${t.belly}"/>
+      <path d="M35 39 Q38 35 41 39 M51 39 Q54 35 57 39" fill="none" stroke="#3D3230" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="46" cy="53" rx="4" ry="3" fill="#3D3230"/>
+      <path d="M46 56 Q46 60 42 59 M46 56 Q46 60 50 59" fill="none" stroke="#8A5A3A" stroke-width="1.4" stroke-linecap="round"/>`;
+  } else if (id === 'deer') {
+    art = `
+      <path d="M33 25 Q27 12 19 8 M27 16 L31 10 M59 25 Q65 12 73 8 M69 16 L65 10" fill="none" stroke="#8A5A30" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="27" cy="30" rx="9" ry="5" transform="rotate(-25 27 30)" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="65" cy="30" rx="9" ry="5" transform="rotate(25 65 30)" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="46" cy="68" rx="22" ry="23" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="72" rx="13" ry="15" fill="${t.belly}"/>
+      <g fill="${t.belly}" opacity="0.9"><circle cx="34" cy="60" r="2.6"/><circle cx="56" cy="58" r="2.6"/><circle cx="38" cy="72" r="2.2"/><circle cx="58" cy="72" r="2.2"/></g>
+      <ellipse cx="46" cy="42" rx="18" ry="20" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="53" rx="8" ry="6" fill="${t.belly}"/>
+      <ellipse cx="38" cy="40" rx="3" ry="3.6" fill="#3D3230"/><circle cx="39" cy="39" r="1.1" fill="#fff"/>
+      <ellipse cx="54" cy="40" rx="3" ry="3.6" fill="#3D3230"/><circle cx="55" cy="39" r="1.1" fill="#fff"/>
+      <ellipse cx="46" cy="50" rx="3.6" ry="2.6" fill="#4A3328"/>`;
+  } else if (id === 'squirrel') {
+    art = `
+      <path d="M64 80 Q95 78 89 48 Q84 28 68 36 Q82 46 76 63 Q72 76 60 74 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.5"/>
+      <path d="M83 42 Q86 32 75 34 Q82 42 79 52 Q84 49 83 42 Z" fill="${t.belly}" opacity="0.8"/>
+      <path d="M31 28 L28 12 L43 25 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <path d="M61 28 L64 12 L49 25 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="44" cy="68" rx="21" ry="22" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="44" cy="72" rx="12" ry="14" fill="${t.belly}"/>
+      <circle cx="44" cy="42" r="19" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="37" cy="41" rx="3.2" ry="4" fill="#3D3230"/><circle cx="38" cy="39.5" r="1.2" fill="#fff"/>
+      <ellipse cx="51" cy="41" rx="3.2" ry="4" fill="#3D3230"/><circle cx="52" cy="39.5" r="1.2" fill="#fff"/>
+      <ellipse cx="44" cy="50" rx="4" ry="3" fill="${t.belly}"/>
+      <ellipse cx="44" cy="48" rx="2.8" ry="2" fill="#4A3328"/>
+      <ellipse cx="44" cy="72" rx="6" ry="8" fill="#B9864F" stroke="#8A5A30" stroke-width="1.2"/>
+      <path d="M38 66 Q44 62 50 66 L49 69 Q44 66 39 69 Z" fill="#7A4F2C"/>
+      <ellipse cx="30" cy="82" rx="7" ry="5" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.2"/>
+      <ellipse cx="58" cy="82" rx="7" ry="5" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.2"/>`;
+  } else if (id === 'rabbit') {
+    art = `
+      <circle cx="70" cy="76" r="8" fill="#FFFFFF" stroke="${t.dark}" stroke-width="1.3"/>
+      <ellipse cx="33" cy="20" rx="7" ry="17" transform="rotate(-12 33 20)" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="33" cy="20" rx="3.6" ry="12" transform="rotate(-12 33 20)" fill="#FFBECB"/>
+      <ellipse cx="59" cy="20" rx="7" ry="17" transform="rotate(12 59 20)" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="59" cy="20" rx="3.6" ry="12" transform="rotate(12 59 20)" fill="#FFBECB"/>
+      <ellipse cx="46" cy="68" rx="23" ry="23" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="72" rx="13" ry="15" fill="${t.belly}"/>
+      <circle cx="46" cy="42" r="20" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="38" cy="40" rx="3" ry="3.8" fill="#3D3230"/><circle cx="39" cy="38.5" r="1.1" fill="#fff"/>
+      <ellipse cx="54" cy="40" rx="3" ry="3.8" fill="#3D3230"/><circle cx="55" cy="38.5" r="1.1" fill="#fff"/>
+      <ellipse cx="46" cy="50" rx="4" ry="3" fill="#F27A8D"/>
+      <path d="M46 50 L46 54 M46 54 Q42 58 39 54 M46 54 Q50 58 53 54" fill="none" stroke="#B77C7C" stroke-width="1.4" stroke-linecap="round"/>
+      <ellipse cx="31" cy="49" rx="4" ry="2.6" fill="#FF9BB0" opacity="0.55"/>
+      <ellipse cx="61" cy="49" rx="4" ry="2.6" fill="#FF9BB0" opacity="0.55"/>`;
+  } else if (id === 'frog') {
+    art = `
+      <ellipse cx="30" cy="88" rx="12" ry="6" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.3"/>
+      <ellipse cx="62" cy="88" rx="12" ry="6" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.3"/>
+      <ellipse cx="46" cy="66" rx="26" ry="23" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <ellipse cx="46" cy="70" rx="17" ry="14" fill="${t.belly}"/>
+      <circle cx="30" cy="30" r="11" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <circle cx="62" cy="30" r="11" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <circle cx="30" cy="30" r="6.5" fill="#FFFFFF"/><circle cx="30" cy="30" r="3.4" fill="#3D3230"/><circle cx="31" cy="29" r="1.2" fill="#fff"/>
+      <circle cx="62" cy="30" r="6.5" fill="#FFFFFF"/><circle cx="62" cy="30" r="3.4" fill="#3D3230"/><circle cx="63" cy="29" r="1.2" fill="#fff"/>
+      <path d="M28 49 Q46 63 64 49" fill="none" stroke="#3F7A32" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="33" cy="55" rx="3" ry="2" fill="#FF9BB0" opacity="0.45"/>
+      <ellipse cx="59" cy="55" rx="3" ry="2" fill="#FF9BB0" opacity="0.45"/>`;
+  } else if (id === 'duck') {
+    art = `
+      <path d="M66 64 Q80 54 79 70 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.3"/>
+      <ellipse cx="44" cy="68" rx="26" ry="23" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <path d="M26 60 Q42 56 56 68 Q42 77 28 71 Z" fill="${t.dark}" opacity="0.35"/>
+      <ellipse cx="35" cy="88" rx="9" ry="5" fill="#F5A623" stroke="#CE7018" stroke-width="1.2"/>
+      <ellipse cx="57" cy="88" rx="9" ry="5" fill="#F5A623" stroke="#CE7018" stroke-width="1.2"/>
+      <circle cx="46" cy="38" r="19" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <path d="M28 42 Q46 34 64 42 Q60 52 46 52 Q32 52 28 42 Z" fill="#FF9F45" stroke="#D97B1A" stroke-width="1.4"/>
+      <path d="M32 46 Q46 42 60 46" fill="none" stroke="#E08B2E" stroke-width="1.3"/>
+      <ellipse cx="39" cy="35" rx="2.8" ry="3.4" fill="#3D3230"/><circle cx="40" cy="34" r="1" fill="#fff"/>
+      <ellipse cx="53" cy="35" rx="2.8" ry="3.4" fill="#3D3230"/><circle cx="54" cy="34" r="1" fill="#fff"/>`;
+  } else {
+    art = `
+      <path d="M12 92 L84 92" stroke="#9A6B3F" stroke-width="5" stroke-linecap="round"/>
+      <path d="M26 28 L22 12 L40 24 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <path d="M66 28 L70 12 L52 24 Z" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.4"/>
+      <ellipse cx="46" cy="66" rx="24" ry="24" fill="url(#${bodyId})" stroke="${t.dark}" stroke-width="1.6"/>
+      <path d="M24 60 Q18 76 30 84 Q35 74 31 60 Z" fill="${t.dark}" opacity="0.65"/>
+      <path d="M68 60 Q74 76 62 84 Q57 74 61 60 Z" fill="${t.dark}" opacity="0.65"/>
+      <ellipse cx="46" cy="70" rx="13" ry="14" fill="${t.belly}" opacity="0.85"/>
+      <circle cx="46" cy="42" r="21" fill="${t.belly}" stroke="${t.dark}" stroke-width="1.4"/>
+      <circle cx="37" cy="41" r="9.5" fill="#FFF9EC"/><circle cx="55" cy="41" r="9.5" fill="#FFF9EC"/>
+      <circle cx="37" cy="41" r="4.4" fill="#3D3230"/><circle cx="38" cy="39.5" r="1.4" fill="#fff"/>
+      <circle cx="55" cy="41" r="4.4" fill="#3D3230"/><circle cx="56" cy="39.5" r="1.4" fill="#fff"/>
+      <path d="M46 47 L41 54 L51 54 Z" fill="#F5A623" stroke="#CE7018" stroke-width="1.2"/>
+      <path d="M40 88 L40 93 M52 88 L52 93" stroke="#F5A623" stroke-width="2.4" stroke-linecap="round"/>`;
+  }
+
+  // 礼物统一放在右上角，不遮挡任何动物的身体与尾巴
+  const giftArt = gift === 'star'
+    ? `<path d="M82 8 L86 16 L95 17 L88 23 L90 32 L82 27 L74 32 L76 23 L69 17 L78 16 Z" fill="#FFD447" stroke="#E9A825" stroke-width="1.6" stroke-linejoin="round"/>
+       <path d="M78 16 L82 12 L86 16" fill="none" stroke="#FFF3B0" stroke-width="2.2" stroke-linecap="round"/>`
+    : `<path d="M82 52 L82 32" stroke="#4E9E3C" stroke-width="2.6" stroke-linecap="round"/>
+       <path d="M82 44 Q74 40 72 46 Q78 49 82 44 Z" fill="#69B84F"/>
+       <g fill="#FF8FA3"><ellipse cx="82" cy="24" rx="5" ry="8"/><ellipse cx="82" cy="36" rx="5" ry="8"/><ellipse cx="75" cy="30" rx="8" ry="5"/><ellipse cx="89" cy="30" rx="8" ry="5"/></g>
+       <circle cx="82" cy="30" r="4" fill="#FFD166"/>`;
+
+  return wrap('0 0 96 100', `
+    <defs>
+      <linearGradient id="${bodyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${t.body}"/><stop offset="100%" stop-color="${t.dark}"/>
+      </linearGradient>
+      <filter id="${shadeId}" x="-30%" y="-30%" width="160%" height="170%">
+        <feDropShadow dx="0" dy="3" stdDeviation="2.4" flood-color="#2E6240" flood-opacity="0.25"/>
+      </filter>
+    </defs>
+    <ellipse cx="46" cy="94" rx="27" ry="4" fill="#3D6B4A" opacity="0.18"/>
+    <g filter="url(#${shadeId})">${art}</g>
+    ${giftArt}
+  `, 'animal-svg');
+}
+
+/** 兔子张大嘴吃水果的动态造型，配星星粒子；飞入的水果由页面外层动画层绘制 */
+export function rabbitEatingSvg(style: RabbitStyle = 'snow', tint: FruitId | null = null): string {
+  const def = styleById(style);
+  const fruit = tint ? fruitById(tint) : null;
+  const fur = fruit?.color ?? def.fur;
+  const furShade = fruit?.dark ?? def.furShade;
+  const bodyId = uniqueId('eatBody');
+  return wrap('0 0 200 180', `
+    <defs>
+      <linearGradient id="${bodyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${fur}"/><stop offset="100%" stop-color="${furShade}"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="100" cy="170" rx="52" ry="8" fill="#3D6B4A" opacity="0.18"/>
+    <g class="eat-rabbit" transform="translate(30 6)">
+      <ellipse cx="70" cy="128" rx="42" ry="40" fill="url(#${bodyId})"/>
+      <circle cx="70" cy="82" r="46" fill="url(#${bodyId})"/>
+      <g class="eat-ears">
+        <ellipse cx="54" cy="24" rx="10" ry="27" transform="rotate(-16 54 24)" fill="${fur}" stroke="${furShade}" stroke-width="2"/>
+        <ellipse cx="54" cy="24" rx="4.5" ry="19" transform="rotate(-16 54 24)" fill="${fruit?.light ?? def.earInner}"/>
+        <ellipse cx="86" cy="24" rx="10" ry="27" transform="rotate(16 86 24)" fill="${fur}" stroke="${furShade}" stroke-width="2"/>
+        <ellipse cx="86" cy="24" rx="4.5" ry="19" transform="rotate(16 86 24)" fill="${fruit?.light ?? def.earInner}"/>
+      </g>
+      ${def.spots ? spotsLayer(furShade) : ''}
+      <path d="M50 72 Q56 66 62 72 M78 72 Q84 66 90 72" fill="none" stroke="#3D3230" stroke-width="3.4" stroke-linecap="round"/>
+      <ellipse cx="44" cy="88" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
+      <ellipse cx="96" cy="88" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
+      <ellipse class="eat-mouth" cx="70" cy="100" rx="10" ry="12" fill="#C05060" stroke="#A63E50" stroke-width="1.6"/>
+      <path d="M63 95 Q70 100 77 95" fill="none" stroke="#FF9BB0" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+    <g class="eat-sparkles">
+      <path d="M40 50 L44 60 L54 64 L44 68 L40 78 L36 68 L26 64 L36 60 Z" fill="#FFD447"/>
+      <path d="M160 40 L163 48 L171 51 L163 54 L160 62 L157 54 L149 51 L157 48 Z" fill="#FF8FA3"/>
+    </g>
+  `, 'rabbit-eating-svg');
+}

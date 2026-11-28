@@ -1,0 +1,23 @@
+{
+  "name": "number-adventure-island",
+  "private": true,
+  "version": "1.0.0",
+  "description": "数字探险岛 - 数字过河，面向 6-8 岁儿童的 20 以内加减法网页游戏",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8"
+  }
+}

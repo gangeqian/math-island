@@ -1,0 +1,482 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { StateMachine } from '../../src/core/state-machine';
+import type { DifficultyLevel, QuestionAttempt } from '../../src/core/types';
+import {
+  applyLevelCompletion,
+  averageActiveSeconds,
+  calculateCarrotReward,
+  createChallengeId,
+  REWARD_ALGORITHM_VERSION,
+  REWARD_MATRIX,
+  speedTierFor,
+  summarizeLevel,
+  validateRewardMatrix,
+} from '../../src/services/rewards';
+import { SeededRandom } from '../../src/math/random';
+import { clearRecord, createEmptyRecord, loadRecord, migrateRecord, saveRecord, SAVE_VERSION } from '../../src/services/storage';
+import {
+  ACCESSORY_COLORS,
+  ACCESSORY_SLOTS,
+  CARROTS_PER_CHEST,
+  carrotsToNextChest,
+  chestProgressPercent,
+  CORE_SLOTS,
+  equipOption,
+  generateChestOptions,
+  ownedKey,
+  pendingChestCount,
+  treasureChestCount,
+} from '../../src/services/chest';
+
+const store = new Map<string, string>();
+
+beforeAll(() => {
+  vi.stubGlobal('window', {
+    setTimeout: (handler: () => void, delay: number) => setTimeout(handler, delay) as unknown as number,
+    clearTimeout: (id: number) => clearTimeout(id),
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => { store.set(key, value); },
+    removeItem: (key: string) => { store.delete(key); },
+  });
+});
+
+function makeAttempt(firstTryCorrect: boolean, wrongCount = 0): QuestionAttempt {
+  return {
+    questionId: 'q1',
+    knowledgePoint: 'add20Carry',
+    firstTryCorrect,
+    wrongCount,
+    usedHint: wrongCount >= 2,
+    difficulty: 4,
+    expression: '8 + 7',
+    answer: 15,
+    timestamp: Date.now(),
+  };
+}
+
+describe('游戏状态机', () => {
+  it('只允许规定的状态转换', () => {
+    const machine = new StateMachine();
+    expect(machine.state).toBe('MENU');
+    expect(machine.canTransition('QUESTION')).toBe(false);
+    expect(machine.transition('LEVEL_SELECT')).toBe(true);
+    expect(machine.transition('QUESTION')).toBe(true);
+    expect(machine.transition('WRONG_FEEDBACK')).toBe(true);
+    expect(machine.transition('HINT')).toBe(true);
+    expect(machine.transition('QUESTION')).toBe(true);
+    expect(machine.transition('TIMEOUT_FEEDBACK')).toBe(true);
+    expect(machine.transition('QUESTION')).toBe(true);
+    expect(machine.transition('CORRECT_ANIMATION')).toBe(true);
+    expect(machine.transition('REWARD_COMMIT')).toBe(true);
+    expect(machine.transition('RESULT')).toBe(true);
+  });
+
+  it('答错后经提示回到原题：WRONG_FEEDBACK → HINT → QUESTION', () => {
+    const machine = new StateMachine();
+    machine.transition('LEVEL_SELECT');
+    machine.transition('QUESTION');
+    machine.transition('WRONG_FEEDBACK');
+    expect(machine.transition('HINT')).toBe(true);
+    expect(machine.transition('QUESTION')).toBe(true);
+  });
+
+  it('超时后回到原题继续作答：TIMEOUT_FEEDBACK → QUESTION', () => {
+    const machine = new StateMachine();
+    machine.transition('LEVEL_SELECT');
+    machine.transition('QUESTION');
+    machine.transition('TIMEOUT_FEEDBACK');
+    expect(machine.transition('QUESTION')).toBe(true);
+    expect(machine.transition('WRONG_FEEDBACK')).toBe(true);
+    expect(machine.transition('QUESTION')).toBe(true);
+  });
+
+  it('状态切换会取消未完成的动画回调', () => {
+    vi.useFakeTimers();
+    const machine = new StateMachine();
+    machine.transition('LEVEL_SELECT');
+    machine.transition('QUESTION');
+    let fired = false;
+    machine.schedule(() => { fired = true; }, 500);
+    machine.transition('MENU');
+    vi.advanceTimersByTime(800);
+    expect(fired).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('监听器可取消订阅', () => {
+    const machine = new StateMachine();
+    let calls = 0;
+    const unsubscribe = machine.onTransition(() => { calls += 1; });
+    machine.transition('LEVEL_SELECT');
+    unsubscribe();
+    machine.transition('MENU');
+    expect(calls).toBe(1);
+  });
+});
+
+describe('金币与星星奖励', () => {
+  it('首次答对五题的奖励为 70 金币和 3 星', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const summary = summarizeLevel(record, 4, 1, attempts, 'c1', 0, 5);
+    expect(summary.firstCompletion).toBe(true);
+    expect(summary.coinsEarned).toBe(70);
+    expect(summary.stars).toBe(3);
+    expect(summary.accuracy).toBe(100);
+  });
+
+  it('重复通关不再发放首次奖励', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const first = summarizeLevel(record, 4, 1, attempts, 'c1', 0, 5);
+    applyLevelCompletion(record, 4, 1, first, 0, 5);
+    const again = summarizeLevel(record, 4, 1, attempts, 'c2', 0, 5);
+    expect(again.firstCompletion).toBe(false);
+    expect(again.coinsEarned).toBe(50);
+    expect(record.totalCoins).toBe(20);
+  });
+
+  it('星星按 90% 三星、70% 二星、其余一星', () => {
+    const record = createEmptyRecord();
+    const five = Array.from({ length: 5 }, () => makeAttempt(true));
+    expect(summarizeLevel(record, 4, 1, five, 's3', 0, 5).stars).toBe(3);
+    const fourOfFive = [...Array.from({ length: 4 }, () => makeAttempt(true)), makeAttempt(false, 1)];
+    expect(summarizeLevel(record, 4, 1, fourOfFive, 's2', 0, 5).stars).toBe(2);
+    const twoOfFive = [...Array.from({ length: 2 }, () => makeAttempt(true)), ...Array.from({ length: 3 }, () => makeAttempt(false, 1))];
+    expect(summarizeLevel(record, 4, 1, twoOfFive, 's1', 0, 5).stars).toBe(1);
+  });
+});
+
+describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
+  it('矩阵配置合法：区间 1～10、有序，跨难度与跨速度期望不下降', () => {
+    expect(validateRewardMatrix()).toBe(true);
+    expect(REWARD_ALGORITHM_VERSION).toBe(3);
+  });
+
+  it('速度档阈值按难度分组', () => {
+    expect(speedTierFor(1, 2.4)).toBe('fast');
+    expect(speedTierFor(1, 2.5)).toBe('normal');
+    expect(speedTierFor(1, 5)).toBe('relaxed');
+    expect(speedTierFor(5, 3.4)).toBe('fast');
+    expect(speedTierFor(5, 3.5)).toBe('normal');
+    expect(speedTierFor(5, 7)).toBe('relaxed');
+    expect(speedTierFor(8, 4.9)).toBe('fast');
+    expect(speedTierFor(8, 5)).toBe('normal');
+    expect(speedTierFor(8, 10)).toBe('relaxed');
+  });
+
+  it('覆盖 8 难度 × 3 速度档的全部 24 个区间，结果落在矩阵内', () => {
+    const levels: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
+    const secondsByLevel: Record<number, [number, number, number]> = {
+      1: [1, 3, 8], 2: [1, 3, 8], 3: [2, 4, 9], 4: [2, 4, 9],
+      5: [2, 4, 9], 6: [2, 4, 9], 7: [3, 6, 12], 8: [3, 6, 12],
+    };
+    const tiers = ['fast', 'normal', 'relaxed'] as const;
+    for (const level of levels) {
+      for (let i = 0; i < 3; i += 1) {
+        const seconds = secondsByLevel[level][i];
+        const expected = REWARD_MATRIX[level][tiers[i]];
+        const rng = new SeededRandom(level * 10 + i);
+        for (let k = 0; k < 50; k += 1) {
+          const reward = calculateCarrotReward(level, seconds * 1000 * 5, 5, rng);
+          expect(reward.speedTier).toBe(tiers[i]);
+          expect(reward.count).toBeGreaterThanOrEqual(expected.min);
+          expect(reward.count).toBeLessThanOrEqual(expected.max);
+        }
+      }
+    }
+  });
+
+  it('同有效时间下更高难度区间不降低，同难度速度越快区间不降低', () => {
+    for (let level = 2; level <= 8; level += 1) {
+      const prev = REWARD_MATRIX[(level - 1) as DifficultyLevel];
+      const curr = REWARD_MATRIX[level as DifficultyLevel];
+      for (const tier of ['relaxed', 'normal', 'fast'] as const) {
+        expect(curr[tier].min).toBeGreaterThanOrEqual(prev[tier].min);
+        expect(curr[tier].max).toBeGreaterThanOrEqual(prev[tier].max);
+      }
+    }
+    for (let level = 1; level <= 8; level += 1) {
+      const m = REWARD_MATRIX[level as DifficultyLevel];
+      expect(m.normal.min).toBeGreaterThanOrEqual(m.relaxed.min);
+      expect(m.fast.min).toBeGreaterThanOrEqual(m.normal.min);
+      expect(m.normal.max).toBeGreaterThanOrEqual(m.relaxed.max);
+      expect(m.fast.max).toBeGreaterThanOrEqual(m.normal.max);
+    }
+  });
+
+  it('Level 1 上限 2、Level 8 从容下限 7、全局上限 10', () => {
+    expect(REWARD_MATRIX[1].fast.max).toBe(2);
+    expect(REWARD_MATRIX[8].relaxed.min).toBe(7);
+    for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as DifficultyLevel[]) {
+      for (const tier of ['relaxed', 'normal', 'fast'] as const) {
+        expect(REWARD_MATRIX[level][tier].max).toBeLessThanOrEqual(10);
+      }
+    }
+  });
+
+  it('rewardSeconds 分母固定为必答题数，重试提交次数不稀释用时', () => {
+    // 5 题关卡，全部重试累计有效答题 45 秒 => 9 秒/题
+    const reward = calculateCarrotReward(8, 45_000, 5, new SeededRandom(1));
+    expect(reward.rewardSeconds).toBe(9);
+    expect(reward.totalActiveAnswerSeconds).toBe(45);
+    expect(reward.questionCount).toBe(5);
+  });
+
+  it('随机数取 0 拿到区间下限，接近 1 拿到上限', () => {
+    const min = calculateCarrotReward(4, 40_000, 5, { next: () => 0 });
+    const max = calculateCarrotReward(4, 40_000, 5, { next: () => 0.999999 });
+    expect(min.count).toBe(min.range.min);
+    expect(max.count).toBe(max.range.max);
+  });
+
+  it('所有奖励都是 1～10 的整数，准确率不参与限档', () => {
+    const rng = new SeededRandom(99);
+    for (let i = 0; i < 500; i += 1) {
+      const level = ((i % 8) + 1) as DifficultyLevel;
+      const count = calculateCarrotReward(level, (i % 30) * 1000, 5, rng).count;
+      expect(Number.isInteger(count)).toBe(true);
+      expect(count).toBeGreaterThanOrEqual(1);
+      expect(count).toBeLessThanOrEqual(10);
+    }
+  });
+});
+
+describe('结算幂等与存档记录', () => {
+  it('同一 challengeId 重复结算只发一次奖励', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const summary = summarizeLevel(record, 4, 1, attempts, 'same-id', 10_000, 5, { next: () => 0 });
+    const first = applyLevelCompletion(record, 4, 1, summary, 10_000, 5);
+    const carrotsAfterFirst = record.totalCarrots;
+    const coinsAfterFirst = record.totalCoins;
+    const second = applyLevelCompletion(record, 4, 1, summary, 10_000, 5);
+    expect(first.applied).toBe(true);
+    expect(second.applied).toBe(false);
+    expect(record.totalCarrots).toBe(carrotsAfterFirst);
+    expect(record.totalCoins).toBe(coinsAfterFirst);
+  });
+
+  it('快照记录算法版本、难度、速度档与区间', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const summary = summarizeLevel(record, 6, 2, attempts, 'snap-1', 20_000, 5, { next: () => 0 });
+    applyLevelCompletion(record, 6, 2, summary, 20_000, 5);
+    const snapshot = record.rewardSnapshots[0];
+    expect(snapshot.algorithmVersion).toBe(REWARD_ALGORITHM_VERSION);
+    expect(snapshot.level).toBe(6);
+    expect(snapshot.rewardSeconds).toBe(4);
+    expect(snapshot.rangeMin).toBe(REWARD_MATRIX[6].normal.min);
+    expect(snapshot.carrots).toBe(summary.carrots.count);
+  });
+
+  it('challengeId 可唯一生成', () => {
+    const a = createChallengeId(new SeededRandom(1), 1000);
+    const b = createChallengeId(new SeededRandom(2), 1000);
+    expect(a).not.toBe(b);
+  });
+
+  it('平均有效提交耗时 = 累计有效时长 / 提交次数', () => {
+    const record = createEmptyRecord();
+    record.totalActiveAnswerMs = 45_000;
+    record.validSubmissionCount = 9;
+    expect(averageActiveSeconds(record)).toBe(5);
+  });
+
+  it('通关后有效时长与提交次数写入存档', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const summary = summarizeLevel(record, 4, 1, attempts, 't-1', 30_000, 5, { next: () => 0 });
+    applyLevelCompletion(record, 4, 1, summary, 30_000, 7);
+    expect(record.totalActiveAnswerMs).toBe(30_000);
+    expect(record.validSubmissionCount).toBe(7);
+  });
+});
+
+describe('皮肤宝箱里程碑', () => {
+  it('每满 100 根胡萝卜获得一个宝箱', () => {
+    expect(treasureChestCount(0)).toBe(0);
+    expect(treasureChestCount(99)).toBe(0);
+    expect(treasureChestCount(100)).toBe(1);
+    expect(treasureChestCount(200)).toBe(2);
+    expect(treasureChestCount(108)).toBe(1);
+  });
+
+  it('模拟 99→100、98→108、199→209、100→108 的解锁与剩余进度', () => {
+    expect(treasureChestCount(100) - treasureChestCount(99)).toBe(1);
+    expect(carrotsToNextChest(100)).toBe(CARROTS_PER_CHEST); // 里程碑处提示距离下一个还差 100
+    expect(treasureChestCount(108) - treasureChestCount(98)).toBe(1);
+    expect(carrotsToNextChest(108)).toBe(92);
+    expect(treasureChestCount(209) - treasureChestCount(199)).toBe(1);
+    expect(treasureChestCount(108) - treasureChestCount(100)).toBe(0);
+  });
+
+  it('待开启宝箱数等于获得数减已开启数，不会为负', () => {
+    expect(pendingChestCount(250, 1)).toBe(1);
+    expect(pendingChestCount(250, 0)).toBe(2);
+    expect(pendingChestCount(250, 5)).toBe(0);
+  });
+
+  it('刷新后未选择的宝箱仍处于待选择状态', () => {
+    store.clear();
+    const record = createEmptyRecord();
+    record.totalCarrots = 200;
+    record.openedChests = 1;
+    saveRecord(record);
+    const loaded = loadRecord();
+    expect(pendingChestCount(loaded.totalCarrots, loaded.openedChests)).toBe(1);
+  });
+
+  it('进度百分比在 0 到 100 之间', () => {
+    expect(chestProgressPercent(0)).toBe(0);
+    expect(chestProgressPercent(25)).toBe(25);
+    expect(chestProgressPercent(100)).toBe(100);
+    expect(chestProgressPercent(250)).toBe(50);
+  });
+});
+
+describe('饰品选择与穿戴', () => {
+  it('每次开出 6 件，覆盖 5 个核心部位，第 6 件来自扩展池', () => {
+    for (let seed = 0; seed < 40; seed += 1) {
+      const options = generateChestOptions(new SeededRandom(seed));
+      expect(options).toHaveLength(6);
+      const slots = new Set(options.map((option) => option.slot));
+      for (const slot of CORE_SLOTS) expect(slots.has(slot)).toBe(true);
+    }
+  });
+
+  it('饰品颜色都来自调色板，6 件颜色有明显差异', () => {
+    const options = generateChestOptions(new SeededRandom(9));
+    for (const option of options) {
+      expect(ACCESSORY_COLORS.some((color) => color.name === option.colorName)).toBe(true);
+    }
+    expect(new Set(options.map((option) => option.colorName)).size).toBeGreaterThanOrEqual(5);
+  });
+
+  it('同部位再选替换旧的，其余部位保留', () => {
+    const outfit = equipOption({}, { slot: 'hat', colorName: '蜜桃粉', label: '蜜桃粉帽子' });
+    const next = equipOption(outfit, { slot: 'hat', colorName: '葡萄紫', label: '葡萄紫帽子' });
+    expect(next.hat?.colorName).toBe('葡萄紫');
+  });
+
+  it('裙子与裤子共享下装槽位，同时只穿一件', () => {
+    const pantsFirst = equipOption({}, { slot: 'pants', colorName: '阳光金', label: '阳光金裤子' });
+    const withSkirt = equipOption(pantsFirst, { slot: 'skirt', colorName: '葡萄紫', label: '葡萄紫裙子' });
+    expect(withSkirt.skirt?.colorName).toBe('葡萄紫');
+    expect(withSkirt.pants).toBeUndefined();
+    const withPantsAgain = equipOption(withSkirt, { slot: 'pants', colorName: '晴空蓝', label: '晴空蓝裤子' });
+    expect(withPantsAgain.pants?.colorName).toBe('晴空蓝');
+    expect(withPantsAgain.skirt).toBeUndefined();
+  });
+
+  it('扩展部位同样遵守同部位替换', () => {
+    const first = equipOption({}, { slot: 'glasses', colorName: '晴空蓝', label: '晴空蓝眼镜' });
+    const second = equipOption(first, { slot: 'glasses', colorName: '葡萄紫', label: '葡萄紫眼镜' });
+    expect(second.glasses?.colorName).toBe('葡萄紫');
+    expect(ACCESSORY_SLOTS.some((slot) => slot.id === 'glasses')).toBe(true);
+  });
+
+  it('饰品唯一键用于衣橱去重', () => {
+    const a = { slot: 'hat' as const, colorName: '蜜桃粉' };
+    const b = { slot: 'hat' as const, colorName: '蜜桃粉' };
+    const c = { slot: 'hat' as const, colorName: '晴空蓝' };
+    expect(ownedKey(a)).toBe(ownedKey(b));
+    expect(ownedKey(a)).not.toBe(ownedKey(c));
+  });
+});
+
+describe('本地存档与迁移', () => {
+  it('新存档版本号为 V1.6', () => {
+    expect(createEmptyRecord().version).toBe(SAVE_VERSION);
+    expect(SAVE_VERSION).toBe(6);
+  });
+
+  it('保存后重新读取可恢复学习记录', () => {
+    store.clear();
+    const record = createEmptyRecord();
+    record.totalCoins = 130;
+    record.totalCarrots = 250;
+    record.completedLevels.push('4-1');
+    expect(saveRecord(record)).toBe(true);
+    const loaded = loadRecord();
+    expect(loaded.totalCoins).toBe(130);
+    expect(loaded.totalCarrots).toBe(250);
+    expect(loaded.completedLevels).toEqual(['4-1']);
+  });
+
+  it('存档损坏时回退到空记录', () => {
+    store.clear();
+    store.set('number-adventure-save', '{bad json');
+    expect(loadRecord().totalCoins).toBe(0);
+  });
+
+  it('V1.1 旧存档迁移：保留胡萝卜与关卡，不补发宝箱、饰品为空', () => {
+    store.clear();
+    const legacy = createEmptyRecord();
+    legacy.version = 1;
+    legacy.totalCarrots = 350;
+    legacy.completedLevels = ['1-1', '2-1'];
+    delete (legacy as Partial<typeof legacy>).openedChests;
+    delete (legacy as Partial<typeof legacy>).outfit;
+    const migrated = migrateRecord(legacy as unknown as Record<string, unknown>);
+    expect(migrated.totalCarrots).toBe(350);
+    expect(migrated.completedLevels).toEqual(['1-1', '2-1']);
+    expect(migrated.openedChests).toBe(0);
+    expect(migrated.outfit).toEqual({});
+    expect(migrated.ownedAccessories).toEqual([]);
+  });
+
+  it('V1.2 旧存档迁移：完整保留宝箱、饰品、穿戴与奖励快照', () => {
+    store.clear();
+    const legacy = createEmptyRecord();
+    legacy.version = 2;
+    legacy.totalCarrots = 250;
+    legacy.openedChests = 2;
+    legacy.outfit = { hat: { slot: 'hat', colorName: '蜜桃粉', label: '蜜桃粉帽子' } };
+    legacy.ownedAccessories = [{ slot: 'hat', colorName: '蜜桃粉', label: '蜜桃粉帽子' }];
+    legacy.rewardSnapshots = [{
+      challengeId: 'old-1', algorithmVersion: 2, level: 4, totalActiveAnswerSeconds: 20,
+      questionCount: 5, rewardSeconds: 4, speedTier: 'normal', rangeMin: 4, rangeMax: 4, carrots: 4,
+    }];
+    store.set('number-adventure-save', JSON.stringify(legacy));
+    const loaded = loadRecord();
+    expect(loaded.version).toBe(6);
+    expect(loaded.totalCarrots).toBe(250);
+    expect(loaded.openedChests).toBe(2);
+    expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
+    expect(loaded.ownedAccessories).toHaveLength(1);
+    expect(loaded.rewardSnapshots).toHaveLength(1);
+  });
+
+  it('清除记录后重新读取为空', () => {
+    store.clear();
+    const record = createEmptyRecord();
+    record.totalCoins = 50;
+    saveRecord(record);
+    clearRecord();
+    expect(loadRecord().totalCoins).toBe(0);
+  });
+
+  it('V1.3 旧存档迁移：新字段取安全默认值，旧资产保留', () => {
+    store.clear();
+    const legacy = createEmptyRecord();
+    legacy.version = 3;
+    legacy.totalCoins = 320;
+    legacy.totalCarrots = 180;
+    delete (legacy as Partial<typeof legacy>).rabbitStyle;
+    delete (legacy as Partial<typeof legacy>).unlockedAnimals;
+    delete (legacy as Partial<typeof legacy>).fruitCollection;
+    delete (legacy as Partial<typeof legacy>).eatenFruitCount;
+    store.set('number-adventure-save', JSON.stringify(legacy));
+    const loaded = loadRecord();
+    expect(loaded.version).toBe(6);
+    expect(loaded.totalCoins).toBe(320);
+    expect(loaded.totalCarrots).toBe(180);
+    expect(loaded.rabbitStyle).toBe('snow');
+    expect(loaded.unlockedAnimals).toEqual([]);
+    expect(loaded.fruitCollection).toEqual({});
+    expect(loaded.eatenFruitCount).toBe(0);
+  });
+});

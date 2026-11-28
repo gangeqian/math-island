@@ -1,0 +1,886 @@
+import { animalSvg, coinSvg } from '../art/svg';
+import { trackEvent, trackPage } from '../services/analytics';
+import { generatePracticeQuestions, generateQuestions } from '../math/question-generator';
+import { LEVELS_PER_DIFFICULTY } from '../math/difficulty';
+import { defaultRandom } from '../math/random';
+import type {
+  AnimalId,
+  ChestOption,
+  DifficultyLevel,
+  FruitId,
+  KnowledgePoint,
+  LearningRecord,
+  Question,
+  QuestionAttempt,
+  RabbitStyle,
+} from './types';
+import { EventBus } from './event-bus';
+import { StateMachine } from './state-machine';
+import { RiverScene } from '../games/river-crossing/river-scene';
+import { renderMainMenu, updateMenuCarrots, updateMenuCoins } from '../ui/main-menu';
+import { renderLevelSelect } from '../ui/level-select';
+import { QuestionPanel } from '../ui/question-panel';
+import { renderResultPanel } from '../ui/result-panel';
+import { renderChestPanel } from '../ui/chest-panel';
+import { renderWardrobe } from '../ui/wardrobe';
+import { renderStylePanel } from '../ui/style-panel';
+import { renderFruitShop } from '../ui/fruit-shop';
+import { renderFruitEating } from '../ui/fruit-eating';
+import { renderLearningReport, renderPracticeSelect } from '../ui/learning-report';
+import { COINS_PER_QUESTION, questionTimeLimit } from '../services/question-timer';
+import { AudioSystem } from '../services/audio';
+import {
+  clearLearningProgress,
+  clearRecord,
+  createEmptyRecord,
+  loadRecord,
+  saveRecord,
+} from '../services/storage';
+import {
+  applyAttempt,
+  applyLevelCompletion,
+  createChallengeId,
+  summarizeLevel,
+  type LevelSummary,
+} from '../services/rewards';
+import {
+  equipOption,
+  generateChestOptions,
+  ownedKey,
+  pendingChestCount,
+  treasureChestCount,
+} from '../services/chest';
+import {
+  animalById,
+  breakStreak,
+  buyAndEatFruit,
+  registerCorrectStreak,
+  streakThresholdFor,
+  visibleCheeringAnimals,
+} from '../services/customization';
+
+type GameEvents = {
+  coinsChanged: number;
+  carrotsChanged: number;
+};
+
+const ENCOURAGEMENTS = ['再想一想，你可以的！', '差一点点，换个方法试试！', '别着急，慢慢数一数！'];
+
+export class GameManager {
+  private readonly root: HTMLElement;
+  private readonly machine = new StateMachine();
+  private readonly bus = new EventBus<GameEvents>();
+  private readonly audio = new AudioSystem();
+  private record: LearningRecord = loadRecord();
+  private selectedLevel: DifficultyLevel;
+  private stage = 1;
+  private practicePoint: KnowledgePoint | null = null;
+  private questions: Question[] = [];
+  private questionIndex = 0;
+  private attempts: QuestionAttempt[] = [];
+  private wrongCountCurrent = 0;
+  private usedHintCurrent = false;
+  private levelWrongTotal = 0;
+  private roundCoinsEarned = 0;
+  private newChestsThisLevel = 0;
+  /** 宝箱面板返回目标：从主页进入返回主页，从结算页进入返回结算页 */
+  private chestReturn: 'menu' | 'result' = 'menu';
+  private lastSummary: LevelSummary | null = null;
+  private lastDurationMs = 0;
+  /** 本关新认识的动物朋友，结算页展示 */
+  private newAnimalThisLevel: AnimalId | null = null;
+  /** 本关超时题数与因此少得的金币 */
+  private timeoutCount = 0;
+  private coinsLostToTimeout = 0;
+  /** 本题是否已扣过超时金币，避免超时后继续作答重复扣款 */
+  private currentQuestionTimedOut = false;
+
+  // —— 有效答题计时（单调时钟，只在题目可交互时走表）——
+  private challengeId = '';
+  private sessionActiveAnswerMs = 0;
+  private sessionSubmissionCount = 0;
+  private sessionCorrectSubmissions = 0;
+  private answerClockStart: number | null = null;
+  private levelStartTime = 0;
+
+  private scene: RiverScene | null = null;
+  private panel: QuestionPanel | null = null;
+  private gameView: HTMLElement | null = null;
+  private pauseOverlay: HTMLElement | null = null;
+  private readonly reducedMotion: boolean;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.selectedLevel = this.record.currentDifficulty;
+    this.audio.setEnabled(this.record.soundEnabled);
+    this.reducedMotion = this.record.reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    this.bus.on('coinsChanged', (coins) => {
+      for (const element of document.querySelectorAll('[data-coin-count]')) {
+        element.textContent = String(coins);
+      }
+      updateMenuCoins(this.root, coins);
+    });
+
+    this.bus.on('carrotsChanged', () => {
+      updateMenuCarrots(this.root, this.record);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      document.body.classList.toggle('page-hidden', document.hidden);
+      if (document.hidden) {
+        this.panel?.pauseTimer();
+        this.suspendAnswerClock();
+      } else {
+        this.resumeAnswerClock();
+        this.panel?.resumeTimer();
+      }
+    });
+
+    this.showMenu();
+  }
+
+  private render(view: HTMLElement): void {
+    this.root.replaceChildren(view);
+    window.scrollTo(0, 0);
+  }
+
+  private disposeScene(): void {
+    this.scene?.dispose();
+    this.scene = null;
+    this.panel?.dispose();
+    this.panel = null;
+    this.pauseOverlay?.remove();
+    this.pauseOverlay = null;
+    this.gameView = null;
+    this.answerClockStart = null;
+  }
+
+  private updateCoins(): void {
+    this.bus.emit('coinsChanged', this.record.totalCoins);
+  }
+
+  /** 暂停走表：把当前题目已用时间并入本次挑战累计 */
+  private suspendAnswerClock(): void {
+    if (this.answerClockStart === null) return;
+    const now = performance.now();
+    this.sessionActiveAnswerMs += Math.max(0, now - this.answerClockStart);
+    this.answerClockStart = null;
+  }
+
+  /** 恢复走表：仅在答题态且无暂停遮罩、页面可见时启动 */
+  private resumeAnswerClock(): void {
+    if (this.machine.state !== 'QUESTION') return;
+    if (this.answerClockStart !== null || this.pauseOverlay || document.hidden) return;
+    this.answerClockStart = performance.now();
+  }
+
+  private toggleSound(): void {
+    this.record.soundEnabled = !this.record.soundEnabled;
+    this.audio.setEnabled(this.record.soundEnabled);
+    saveRecord(this.record);
+    if (this.record.soundEnabled) this.audio.play('click');
+    for (const button of document.querySelectorAll<HTMLButtonElement>('.sound-toggle')) {
+      const icon = button.querySelector('.sound-icon');
+      const label = button.querySelector('.sound-label');
+      if (icon) icon.textContent = this.record.soundEnabled ? '♪' : '×';
+      if (label) label.textContent = this.record.soundEnabled ? '音效开' : '音效关';
+    }
+  }
+
+  showMenu(): void {
+    this.machine.transition('MENU');
+    trackPage('/menu');
+    this.disposeScene();
+    const view = renderMainMenu(this.record, {
+      onStart: () => this.showLevelSelect(),
+      onLevelSelect: () => this.showLevelSelect(),
+      onPractice: () => this.showPracticeSelect(),
+      onReport: () => this.showReport(),
+      onToggleSound: () => this.toggleSound(),
+      onOpenChest: () => this.openChest('menu'),
+      onOpenWardrobe: () => this.showWardrobe(),
+      onOpenStyle: () => this.showStyle(),
+      onOpenFruitShop: () => this.showFruitShop(),
+    });
+    this.render(view);
+  }
+
+  /** 换造型：五款兔子全解锁，选中即换并存档 */
+  private showStyle(): void {
+    if (!this.machine.transition('STYLE_SELECT')) return;
+    trackPage('/style');
+    this.disposeScene();
+    this.render(this.buildStyle());
+  }
+
+  private buildStyle(): HTMLElement {
+    return renderStylePanel(this.record, {
+      onBack: () => this.showMenu(),
+      onSelect: (style: RabbitStyle) => {
+        this.record.rabbitStyle = style;
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildStyle());
+      },
+    });
+  }
+
+  /** 水果铺：花金币买水果，进入吃水果动图 */
+  private showFruitShop(): void {
+    if (!this.machine.transition('FRUIT_SHOP')) return;
+    trackPage('/fruit-shop');
+    this.disposeScene();
+    this.render(this.buildFruitShop());
+  }
+
+  private buildFruitShop(): HTMLElement {
+    return renderFruitShop(this.record, {
+      onBack: () => this.showMenu(),
+      onBuy: (fruit: FruitId) => this.buyFruit(fruit),
+    });
+  }
+
+  private buyFruit(fruit: FruitId): void {
+    const result = buyAndEatFruit(this.record, fruit, defaultRandom);
+    if (!result.ok) return;
+    trackEvent('shop', 'buy_fruit', fruit);
+    saveRecord(this.record);
+    this.updateCoins();
+    this.audio.play('correct');
+    if (!this.machine.transition('FRUIT_EATING')) return;
+    this.render(renderFruitEating(this.record, fruit, result, {
+      onDone: () => {
+        this.audio.play('click');
+        if (!this.machine.transition('FRUIT_SHOP')) return;
+        this.render(this.buildFruitShop());
+      },
+    }));
+  }
+
+  showLevelSelect(): void {
+    if (!this.machine.transition('LEVEL_SELECT')) return;
+    trackPage('/levels');
+    this.disposeScene();
+    this.render(this.buildLevelSelect());
+  }
+
+  private buildLevelSelect(): HTMLElement {
+    return renderLevelSelect(this.record, this.selectedLevel, {
+      onBack: () => this.showMenu(),
+      onDifficulty: (level) => {
+        this.selectedLevel = level;
+        this.record.currentDifficulty = level;
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildLevelSelect());
+      },
+      onStage: (level, stage) => {
+        this.audio.play('click');
+        this.startLevel(level, stage);
+      },
+      onQuestionCount: (count) => {
+        this.record.questionCount = count;
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildLevelSelect());
+      },
+    });
+  }
+
+  private showPracticeSelect(): void {
+    if (!this.machine.transition('LEVEL_SELECT')) return;
+    trackPage('/practice');
+    this.disposeScene();
+    this.render(renderPracticeSelect(this.record, {
+      onBack: () => this.showMenu(),
+      onPractice: (point) => this.startPractice(point),
+    }));
+  }
+
+  showReport(): void {
+    if (!this.machine.transition('REPORT')) return;
+    trackPage('/report');
+    this.disposeScene();
+    this.render(renderLearningReport(this.record, {
+      onBack: () => this.showMenu(),
+      onPractice: (point) => this.startPractice(point),
+      onClearProgress: () => {
+        this.record = clearLearningProgress(this.record);
+        saveRecord(this.record);
+        this.showReport();
+      },
+      onResetAll: () => {
+        if (!window.confirm('这会删除全部金币、胡萝卜、宝箱和饰品，且无法恢复。确定要重置全部存档吗？')) return;
+        clearRecord();
+        this.record = createEmptyRecord();
+        this.selectedLevel = 1;
+        this.audio.setEnabled(true);
+        this.updateCoins();
+        this.showMenu();
+      },
+    }));
+  }
+
+  /** 衣橱：查看已拥有饰品与当前穿戴 */
+  private showWardrobe(): void {
+    if (!this.machine.transition('WARDROBE')) return;
+    trackPage('/wardrobe');
+    this.disposeScene();
+    this.render(renderWardrobe(this.record, {
+      onBack: () => this.showMenu(),
+      onWear: (item) => {
+        this.record.outfit = equipOption(this.record.outfit, {
+          slot: item.slot,
+          colorName: item.colorName,
+          label: item.label,
+        });
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildWardrobe());
+      },
+    }));
+  }
+
+  private buildWardrobe(): HTMLElement {
+    return renderWardrobe(this.record, {
+      onBack: () => this.showMenu(),
+      onWear: (item) => {
+        this.record.outfit = equipOption(this.record.outfit, {
+          slot: item.slot,
+          colorName: item.colorName,
+          label: item.label,
+        });
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildWardrobe());
+      },
+    });
+  }
+
+  startLevel(level: DifficultyLevel, stage: number): void {
+    this.startSession(level, stage, this.record.questionCount, null);
+  }
+
+  private startPractice(point: KnowledgePoint): void {
+    this.audio.play('click');
+    this.startSession(this.selectedLevel, 0, this.record.questionCount, point);
+  }
+
+  private startSession(
+    level: DifficultyLevel,
+    stage: number,
+    count: number,
+    practicePoint: KnowledgePoint | null,
+  ): void {
+    if (!this.machine.transition('QUESTION')) return;
+    trackPage('/game');
+    trackEvent('game', 'start', `L${level}`, count);
+    this.disposeScene();
+    this.selectedLevel = level;
+    this.stage = stage;
+    this.practicePoint = practicePoint;
+    this.record.currentDifficulty = level;
+    saveRecord(this.record);
+
+    this.questions = practicePoint
+      ? generatePracticeQuestions(practicePoint, count)
+      : generateQuestions(level, { count });
+    this.questionIndex = 0;
+    this.attempts = [];
+    this.wrongCountCurrent = 0;
+    this.usedHintCurrent = false;
+    this.levelWrongTotal = 0;
+    this.roundCoinsEarned = 0;
+    this.newAnimalThisLevel = null;
+    this.timeoutCount = 0;
+    this.coinsLostToTimeout = 0;
+    this.currentQuestionTimedOut = false;
+    this.levelStartTime = performance.now();
+    this.challengeId = createChallengeId(defaultRandom);
+    this.sessionActiveAnswerMs = 0;
+    this.sessionSubmissionCount = 0;
+    this.sessionCorrectSubmissions = 0;
+    this.answerClockStart = null;
+
+    this.buildGameView();
+    this.showQuestion();
+  }
+
+  private buildGameView(): void {
+    const view = document.createElement('section');
+    view.className = 'page page-game';
+    const label = this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
+    view.innerHTML = `
+      <header class="game-header safe-top">
+        <button class="back-btn" type="button" data-action="home">← 主页</button>
+        <div class="header-level">${label}</div>
+        <div class="header-progress">
+          <span class="progress-label">进度</span>
+          <div class="progress-track"><span class="progress-fill" style="width:0%"></span></div>
+          <span class="progress-text">0/${this.questions.length}</span>
+        </div>
+        <div class="header-streak" id="game-streak">
+          <span class="streak-label">连对</span>
+          <span class="streak-value" data-streak-count>${this.record.correctStreak}</span>
+          <span class="streak-target">/${streakThresholdFor(this.selectedLevel)}</span>
+        </div>
+        <div class="header-coins" id="game-coins">${coinSvg()}<span data-coin-count>${this.record.totalCoins}</span></div>
+        <button class="icon-btn pause-btn" type="button" aria-label="暂停">暂停</button>
+        <button class="icon-btn fullscreen-btn" type="button" aria-label="切换全屏">全屏</button>
+        <button class="icon-btn sound-toggle" type="button" aria-label="切换音效">
+          <span class="sound-icon">${this.record.soundEnabled ? '♪' : '×'}</span>
+        </button>
+      </header>
+      <div class="scene-wrap"></div>
+      <div class="question-wrap"></div>
+    `;
+    this.render(view);
+    this.gameView = view;
+
+    const sceneWrap = view.querySelector('.scene-wrap');
+    if (!sceneWrap) return;
+    this.scene = new RiverScene(sceneWrap as HTMLElement, this.questions.length, {
+      reducedMotion: this.reducedMotion,
+      outfit: this.record.outfit,
+      style: this.record.rabbitStyle,
+      tint: this.record.rabbitTint,
+      cheeringAnimals: visibleCheeringAnimals(this.record),
+    });
+
+    view.querySelector('[data-action="home"]')?.addEventListener('click', () => this.showMenu());
+    view.querySelector('.pause-btn')?.addEventListener('click', () => this.togglePause());
+    view.querySelector('.fullscreen-btn')?.addEventListener('click', () => void this.toggleFullscreen());
+    view.querySelector('.sound-toggle')?.addEventListener('click', () => this.toggleSound());
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await this.root.requestFullscreen();
+      }
+    } catch {
+      // 浏览器不支持或用户拒绝时忽略
+    }
+  }
+
+  private updateProgress(): void {
+    if (!this.gameView) return;
+    const fill = this.gameView.querySelector<HTMLElement>('.progress-fill');
+    const text = this.gameView.querySelector<HTMLElement>('.progress-text');
+    const percent = (this.questionIndex / this.questions.length) * 100;
+    if (fill) fill.style.width = `${percent}%`;
+    if (text) text.textContent = `${this.questionIndex}/${this.questions.length}`;
+  }
+
+  private updateStreak(): void {
+    if (!this.gameView) return;
+    const value = this.gameView.querySelector<HTMLElement>('[data-streak-count]');
+    const target = this.gameView.querySelector<HTMLElement>('.streak-target');
+    if (value) value.textContent = String(this.record.correctStreak);
+    if (target) target.textContent = `/${streakThresholdFor(this.selectedLevel)}`;
+    const chip = this.gameView.querySelector<HTMLElement>('#game-streak');
+    chip?.classList.toggle('is-close', this.record.correctStreak > 0 &&
+      this.record.correctStreak >= streakThresholdFor(this.selectedLevel) - 2);
+  }
+
+  /** 连对达标当场弹恭喜提醒，动物同时站到河边；动画结束自动移除，不留定时器 */
+  private showAnimalToast(id: AnimalId): void {
+    if (!this.gameView) return;
+    const toast = document.createElement('div');
+    toast.className = 'animal-toast';
+    toast.innerHTML = `
+      <div class="animal-toast-art">${animalSvg(id, 'star')}</div>
+      <div class="animal-toast-text">
+        <strong>连对达成，认识新朋友啦！</strong>
+        <span>${animalById(id).name}来河边给你加油</span>
+      </div>
+    `;
+    toast.addEventListener('animationend', (event) => {
+      if (event.target === toast) toast.remove();
+    });
+    this.gameView.appendChild(toast);
+  }
+
+  private showQuestion(): void {
+    if (this.machine.state !== 'QUESTION') this.machine.transition('QUESTION');
+    const question = this.questions[this.questionIndex];
+    if (!question || !this.gameView) return;
+    const wrap = this.gameView.querySelector('.question-wrap');
+    if (!wrap) return;
+
+    this.panel?.dispose();
+    this.panel = new QuestionPanel(question, {
+      onAnswer: (value, button) => this.handleAnswer(value, button),
+      onTimeout: () => this.handleTimeout(),
+    });
+    wrap.replaceChildren(this.panel.element);
+    this.gameView.classList.remove('has-hint');
+    this.wrongCountCurrent = 0;
+    this.usedHintCurrent = false;
+    this.currentQuestionTimedOut = false;
+    this.answerClockStart = null;
+    this.updateProgress();
+    this.resumeAnswerClock();
+    this.panel.startTimer(questionTimeLimit(this.selectedLevel));
+  }
+
+  private handleAnswer(value: number, button: HTMLButtonElement): void {
+    // 仅在等待答题态接受有效提交；动画与反馈期间一律忽略
+    if (this.machine.state !== 'QUESTION') return;
+    const question = this.questions[this.questionIndex];
+    if (!question) return;
+
+    this.panel?.stopTimer();
+    this.suspendAnswerClock();
+    this.sessionSubmissionCount += 1;
+
+    if (value === question.answer) {
+      this.sessionCorrectSubmissions += 1;
+      this.handleCorrect(question, value, button);
+      return;
+    }
+
+    if (!this.machine.transition('WRONG_FEEDBACK')) return;
+    this.wrongCountCurrent += 1;
+    this.levelWrongTotal += 1;
+    breakStreak(this.record);
+    saveRecord(this.record);
+    this.updateStreak();
+    // 只在反馈动画期间短暂锁按钮，随后立即解锁继续本题，可无限次改正
+    this.panel?.setLocked(true);
+    this.panel?.markWrong(button, ENCOURAGEMENTS[(this.levelWrongTotal - 1) % ENCOURAGEMENTS.length]);
+    this.audio.play('wrong');
+    this.recordWrongAnswer(question);
+
+    const needHint = this.levelWrongTotal >= 2 && !this.usedHintCurrent;
+    // 先清旧定时器，避免上一次反馈的回调抢先切走本次状态
+    this.machine.clearTimers();
+    this.machine.schedule(() => {
+      if (this.machine.state !== 'WRONG_FEEDBACK') return;
+      // 同一题累计答错两次，展示教学提示后仍回到本题继续作答
+      if (needHint && this.machine.transition('HINT')) {
+        this.usedHintCurrent = true;
+        this.gameView?.classList.add('has-hint');
+        this.panel?.showHint(this.questions[this.questionIndex].hint);
+        this.machine.schedule(() => this.resumeSameQuestion(), this.reducedMotion ? 300 : 1800);
+        return;
+      }
+      this.resumeSameQuestion();
+    }, this.reducedMotion ? 80 : 480);
+  }
+
+  /**
+   * 答错或超时后回到同一道题继续作答：解除锁定、恢复计时、重新给满倒计时。
+   * 题目进度不回退，兔子也停留在原地，答对后才从当前位置向前跳一格。
+   */
+  private resumeSameQuestion(): void {
+    if (this.machine.state !== 'WRONG_FEEDBACK' && this.machine.state !== 'HINT' && this.machine.state !== 'TIMEOUT_FEEDBACK') return;
+    if (!this.machine.transition('QUESTION')) return;
+    this.gameView?.classList.remove('has-hint');
+    this.panel?.setLocked(false);
+    this.panel?.clearFeedback();
+    this.panel?.resetTimerVisual();
+    this.panel?.startTimer(questionTimeLimit(this.selectedLevel));
+    this.resumeAnswerClock();
+  }
+
+  /**
+   * 倒计时结束仍未作答：连对清零、这道题的金币拿不到，但题目不跳过。
+   * 孩子可以继续作答同一题，答对后照常前进，只是这一次没有金币收益。
+   */
+  private handleTimeout(): void {
+    if (this.machine.state !== 'QUESTION') return;
+    const question = this.questions[this.questionIndex];
+    if (!question || !this.gameView) return;
+    if (!this.machine.transition('TIMEOUT_FEEDBACK')) return;
+
+    this.suspendAnswerClock();
+    this.panel?.markTimeout();
+    this.audio.play('wrong');
+    breakStreak(this.record);
+    // 本题金币只扣一次，超时后继续作答也不重复扣
+    if (!this.currentQuestionTimedOut) {
+      this.currentQuestionTimedOut = true;
+      this.timeoutCount += 1;
+      this.coinsLostToTimeout += COINS_PER_QUESTION;
+      trackEvent('game', 'timeout', `L${this.selectedLevel}`);
+    }
+    saveRecord(this.record);
+    this.updateStreak();
+
+    this.machine.schedule(() => this.resumeSameQuestion(), this.reducedMotion ? 120 : 450);
+  }
+
+  /** 记录错题用于学习报告，同题只保留最新一条 */
+  private recordWrongAnswer(question: Question): void {
+    this.record.wrongBook = this.record.wrongBook.filter((item) => item.expression !== question.expression);
+    this.record.wrongBook.unshift({
+      expression: question.expression,
+      answer: question.answer,
+      knowledgePoint: question.knowledgePoint,
+      timestamp: Date.now(),
+    });
+    this.record.wrongBook = this.record.wrongBook.slice(0, 30);
+    saveRecord(this.record);
+  }
+
+  private handleCorrect(question: Question, value: number, button: HTMLButtonElement): void {
+    if (!this.machine.transition('CORRECT_ANIMATION')) return;
+    this.panel?.markCorrect(value);
+    this.audio.play('correct');
+
+    // 一次答对、没用提示、也没超时才算首次答对；曾答错或超时的题不再累计连对
+    const firstTry = this.wrongCountCurrent === 0 && !this.usedHintCurrent && !this.currentQuestionTimedOut;
+    const attempt: QuestionAttempt = {
+      questionId: question.id,
+      knowledgePoint: question.knowledgePoint,
+      firstTryCorrect: firstTry,
+      wrongCount: this.wrongCountCurrent,
+      usedHint: this.usedHintCurrent,
+      difficulty: question.difficulty,
+      expression: question.expression,
+      answer: question.answer,
+      timestamp: Date.now(),
+    };
+    this.attempts.push(attempt);
+    applyAttempt(this.record, attempt);
+    // 超时过的题金币收益归零，其余照常发放
+    if (!this.currentQuestionTimedOut) {
+      this.record.totalCoins += 10;
+      this.roundCoinsEarned += 10;
+      this.flyCoin(button);
+    }
+    // 只有不靠提示、一次答对的题才累计连对；攒够门槛认识一只新动物
+    if (firstTry) {
+      const unlocked = registerCorrectStreak(this.record, question.difficulty, defaultRandom);
+      if (unlocked) {
+        this.newAnimalThisLevel = unlocked;
+        this.scene?.addAnimal(unlocked);
+        this.showAnimalToast(unlocked);
+        trackEvent('progress', 'animal_unlock', unlocked);
+      }
+    }
+    saveRecord(this.record);
+    this.updateCoins();
+    this.updateStreak();
+
+    this.audio.play('jump');
+    const advance = (): void => {
+      if (this.machine.state !== 'CORRECT_ANIMATION') return;
+      this.questionIndex += 1;
+      if (this.questionIndex >= this.questions.length) {
+        void this.finishLevel();
+      } else {
+        this.showQuestion();
+      }
+    };
+    // 本题无论是否答错过，兔子都从当前停留处向前跳一格，不再退回起点
+    void this.scene?.jumpTo(this.questionIndex + 1).then(advance);
+  }
+
+  private flyCoin(from: HTMLElement): void {
+    if (this.reducedMotion) return;
+    const target = this.gameView?.querySelector('#game-coins');
+    if (!target) return;
+    const fromRect = from.getBoundingClientRect();
+    const toRect = target.getBoundingClientRect();
+    const coin = document.createElement('div');
+    coin.className = 'flying-coin';
+    coin.innerHTML = coinSvg();
+    coin.style.left = `${fromRect.left + fromRect.width / 2 - 20}px`;
+    coin.style.top = `${fromRect.top + fromRect.height / 2 - 20}px`;
+    document.body.appendChild(coin);
+    const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
+    const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
+    const animation = coin.animate([
+      { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 70}px) scale(1.2)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(0.4)`, opacity: 0.2 },
+    ], { duration: 720, easing: 'ease-in-out' });
+    void animation.finished.then(() => coin.remove()).catch(() => coin.remove());
+  }
+
+  private async finishLevel(): Promise<void> {
+    if (!this.machine.transition('REWARD_COMMIT')) return;
+    this.suspendAnswerClock();
+    const wallMs = Math.max(1, performance.now() - this.levelStartTime);
+    const summary = summarizeLevel(
+      this.record,
+      this.selectedLevel,
+      this.stage,
+      this.attempts,
+      this.challengeId,
+      this.sessionActiveAnswerMs,
+      this.questions.length,
+      defaultRandom,
+      this.sessionSubmissionCount,
+      this.sessionCorrectSubmissions,
+    );
+    const chestsBefore = treasureChestCount(this.record.totalCarrots);
+    applyLevelCompletion(
+      this.record,
+      this.selectedLevel,
+      this.stage,
+      summary,
+      this.sessionActiveAnswerMs,
+      this.sessionSubmissionCount,
+    );
+    this.newChestsThisLevel = Math.max(0, treasureChestCount(this.record.totalCarrots) - chestsBefore);
+    trackEvent('game', 'finish', `L${this.selectedLevel}`, summary.stars);
+    saveRecord(this.record);
+    this.updateCoins();
+    this.bus.emit('carrotsChanged', this.record.totalCarrots);
+
+    if (!this.machine.transition('RESULT')) return;
+    this.scene?.setRabbitMood('happy');
+    await this.scene?.jumpTo(this.questions.length + 1);
+    if (this.machine.state !== 'RESULT') return;
+    this.scene?.openChest();
+    this.audio.play('chest');
+    this.scene?.celebrate();
+    this.audio.play('win');
+
+    this.machine.schedule(() => {
+      if (this.machine.state !== 'RESULT') return;
+      this.showResult(summary, wallMs);
+    }, this.reducedMotion ? 300 : 1100);
+  }
+
+  private showResult(summary: LevelSummary, durationMs: number): void {
+    this.disposeScene();
+    this.lastSummary = summary;
+    this.lastDurationMs = durationMs;
+    const canNext = this.practicePoint !== null || (this.stage > 0 && this.stage < LEVELS_PER_DIFFICULTY);
+    const wrongCount = this.levelWrongTotal;
+    this.render(renderResultPanel(
+      this.selectedLevel,
+      this.stage,
+      summary,
+      this.attempts.length,
+      wrongCount,
+      durationMs,
+      canNext,
+      {
+        onNext: () => {
+          this.audio.play('click');
+          if (this.practicePoint) {
+            this.startPractice(this.practicePoint);
+          } else if (canNext) {
+            this.startLevel(this.selectedLevel, this.stage + 1);
+          } else {
+            this.showLevelSelect();
+          }
+        },
+        onRetry: () => {
+          this.audio.play('click');
+          if (this.practicePoint) {
+            this.startPractice(this.practicePoint);
+          } else {
+            this.startLevel(this.selectedLevel, this.stage);
+          }
+        },
+        onHome: () => this.showMenu(),
+        onOpenChest: () => this.openChest('result'),
+      },
+      this.practicePoint ? '再练一组' : undefined,
+      this.record.totalCarrots,
+      this.newChestsThisLevel,
+      pendingChestCount(this.record.totalCarrots, this.record.openedChests),
+      this.record.outfit,
+      this.newAnimalThisLevel,
+      this.record.correctStreak,
+      streakThresholdFor(this.selectedLevel),
+      this.timeoutCount,
+      this.coinsLostToTimeout,
+    ));
+  }
+
+  /** 打开皮肤宝箱：记录来源，生成 6 件随机饰品，进入宝箱状态 */
+  private openChest(from: 'menu' | 'result'): void {
+    if (pendingChestCount(this.record.totalCarrots, this.record.openedChests) <= 0) return;
+    if (!this.machine.transition('CHEST_OPEN')) return;
+    this.chestReturn = from;
+    this.audio.play('chest');
+    this.renderChestView();
+  }
+
+  private renderChestView(): void {
+    const options = generateChestOptions(defaultRandom);
+    const pendingAfter = pendingChestCount(this.record.totalCarrots, this.record.openedChests);
+    this.render(renderChestPanel(options, pendingAfter, {
+      onChoose: (option: ChestOption) => this.chooseChestOption(option),
+      onBack: () => this.closeChest(),
+    }));
+  }
+
+  /** 选中一件饰品：穿戴到对应部位（同部位自动替换），记入衣橱，消耗一个宝箱 */
+  private chooseChestOption(option: ChestOption): void {
+    this.record.outfit = equipOption(this.record.outfit, option);
+    const key = ownedKey(option);
+    if (!this.record.ownedAccessories.some((item) => ownedKey(item) === key)) {
+      this.record.ownedAccessories.push({
+        slot: option.slot,
+        colorName: option.colorName,
+        label: option.label,
+      });
+    }
+    this.record.openedChests += 1;
+    saveRecord(this.record);
+    this.audio.play('correct');
+
+    if (pendingChestCount(this.record.totalCarrots, this.record.openedChests) > 0) {
+      this.renderChestView();
+      return;
+    }
+    this.closeChest();
+  }
+
+  /** 关闭宝箱面板，回到来源页面 */
+  private closeChest(): void {
+    if (this.chestReturn === 'result' && this.lastSummary) {
+      this.machine.transition('RESULT');
+      this.showResult(this.lastSummary, this.lastDurationMs);
+    } else {
+      this.showMenu();
+    }
+  }
+
+  private togglePause(): void {
+    if (this.machine.state === 'PAUSED') {
+      this.machine.transition('QUESTION');
+      this.pauseOverlay?.remove();
+      this.pauseOverlay = null;
+      this.resumeAnswerClock();
+      this.panel?.resumeTimer();
+      return;
+    }
+    if (this.machine.state !== 'QUESTION') return;
+    this.panel?.pauseTimer();
+    this.suspendAnswerClock();
+    this.machine.transition('PAUSED');
+    const overlay = document.createElement('div');
+    overlay.className = 'pause-overlay';
+    overlay.innerHTML = `
+      <div class="pause-card">
+        <h3>休息一下</h3>
+        <p>小兔子在石头上等你回来</p>
+        <button class="btn btn-primary" type="button" data-action="resume">继续游戏</button>
+        <button class="btn btn-ghost" type="button" data-action="home">返回主页</button>
+      </div>
+    `;
+    overlay.querySelector('[data-action="resume"]')?.addEventListener('click', () => this.togglePause());
+    overlay.querySelector('[data-action="home"]')?.addEventListener('click', () => this.showMenu());
+    this.gameView?.appendChild(overlay);
+    this.pauseOverlay = overlay;
+  }
+
+  dispose(): void {
+    this.disposeScene();
+    this.bus.clear();
+    this.machine.dispose();
+  }
+}
