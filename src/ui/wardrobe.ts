@@ -4,10 +4,10 @@ import { ownedKey, slotName } from '../services/chest';
 
 export interface WardrobeHandlers {
   onBack: () => void;
-  onWear: (item: EquippedAccessory) => void;
+  onToggle: (item: EquippedAccessory, wearing: boolean) => void;
 }
 
-/** 我的装扮/衣橱：查看已拥有饰品、当前穿戴，点击饰品即可换上 */
+/** 我的装扮/衣橱：查看已拥有饰品，穿着中的点一下脱下，没穿的点一下穿上 */
 export function renderWardrobe(record: LearningRecord, handlers: WardrobeHandlers): HTMLElement {
   const section = document.createElement('section');
   section.className = 'page page-wardrobe';
@@ -16,11 +16,12 @@ export function renderWardrobe(record: LearningRecord, handlers: WardrobeHandler
   const items = record.ownedAccessories.map((item) => {
     const wearing = wornKeys.has(ownedKey(item));
     return `
-      <button class="wardrobe-item ${wearing ? 'is-wearing' : ''}" type="button" data-key="${ownedKey(item)}">
+      <button class="wardrobe-item ${wearing ? 'is-wearing' : ''}" type="button"
+        data-key="${ownedKey(item)}" aria-pressed="${wearing}">
         <span class="wardrobe-item-art">${accessoryIconSvg(item.slot, item.colorName)}</span>
         <span class="wardrobe-item-name">${item.label}</span>
         <span class="wardrobe-item-slot">${slotName(item.slot)}</span>
-        <span class="wardrobe-item-state">${wearing ? '穿着中' : '点我穿上'}</span>
+        <span class="wardrobe-item-state">${wearing ? '穿着中，点我脱下' : '点我穿上'}</span>
       </button>`;
   }).join('');
 
@@ -37,6 +38,7 @@ export function renderWardrobe(record: LearningRecord, handlers: WardrobeHandler
       </div>
       <div class="wardrobe-items">
         <h3>已拥有的饰品</h3>
+        <p class="wardrobe-tip">点一下穿上，再点一下脱下，随时换装</p>
         ${record.ownedAccessories.length > 0
           ? `<div class="wardrobe-grid">${items}</div>`
           : '<p class="wardrobe-empty">还没有饰品哦，攒满 100 根胡萝卜开皮肤宝箱吧！</p>'}
@@ -49,7 +51,7 @@ export function renderWardrobe(record: LearningRecord, handlers: WardrobeHandler
     button.addEventListener('click', () => {
       const key = button.getAttribute('data-key');
       const item = record.ownedAccessories.find((candidate) => ownedKey(candidate) === key);
-      if (item) handlers.onWear(item);
+      if (item) handlers.onToggle(item, wornKeys.has(ownedKey(item)));
     });
   });
   return section;

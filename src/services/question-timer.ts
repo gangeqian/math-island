@@ -16,5 +16,5 @@ export function questionTimeLimit(level: DifficultyLevel): number {
   return QUESTION_TIME_LIMITS[level] ?? 5;
 }
 
-/** 答对一题的金币，超时就少拿这一份 */
-export const COINS_PER_QUESTION = 10;
+/** 答对一题的金币，超时或答错就少拿这一份 */
+export const COINS_PER_QUESTION = 3;

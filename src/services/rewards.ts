@@ -17,14 +17,20 @@ export function isFirstCompletion(record: LearningRecord, level: number, stage: 
   return !record.completedLevels.includes(levelKey(level, stage));
 }
 
-export const FIRST_COMPLETION_BONUS = 20;
+export const FIRST_COMPLETION_BONUS = 5;
+/** 答对一题的金币，与计时器里的常量保持一致 */
+export const COINS_PER_QUESTION = 3;
 
 export function calculateCoins(totalQuestions: number, firstCompletion: boolean): number {
-  return totalQuestions * 10 + (firstCompletion ? FIRST_COMPLETION_BONUS : 0);
+  return totalQuestions * COINS_PER_QUESTION + (firstCompletion ? FIRST_COMPLETION_BONUS : 0);
 }
 
 /** 奖励算法版本，写入快照，便于以后调整矩阵时区分历史奖励 */
-export const REWARD_ALGORITHM_VERSION = 3;
+export const REWARD_ALGORITHM_VERSION = 5;
+
+/** 温和惩罚：每跳过一题额外扣 2 枚金币，胡萝卜每跳过一题扣 1 根 */
+export const COIN_PENALTY_PER_WRONG = 2;
+export const CARROT_PENALTY_PER_WRONG = 1;
 
 /** 每题有效通关平均耗时的速度档阈值，按难度分组（秒） */
 export interface SpeedThreshold {
@@ -107,18 +113,24 @@ export interface CarrotReward {
   totalActiveAnswerSeconds: number;
   questionCount: number;
   range: CarrotRange;
+  /** 惩罚前的原始胡萝卜数 */
+  baseCount: number;
+  /** 因答错跳题扣掉的胡萝卜数 */
+  wrongPenalty: number;
 }
 
 /**
- * V1.3 奖励：只由实际数学难度与有效通关速度决定。
+ * 奖励：先由实际数学难度与有效通关速度决定基础值，再扣错题惩罚。
  * rewardSeconds = totalActiveAnswerMs / 1000 / questionCount，分母固定为必答题数。
  * N = min + floor(rng() * (max - min + 1))，等概率取整。
+ * 错题惩罚：每跳过一题扣 1 根，但无论如何至少保留 1 根。
  */
 export function calculateCarrotReward(
   level: DifficultyLevel,
   totalActiveAnswerMs: number,
   questionCount: number,
   rng: RandomSource = defaultRandom,
+  wrongCount = 0,
 ): CarrotReward {
   const safeCount = Math.max(1, questionCount);
   const totalSeconds = Math.max(0, totalActiveAnswerMs) / 1000;
@@ -127,15 +139,22 @@ export function calculateCarrotReward(
   const range = REWARD_MATRIX[level][speedTier];
   const raw = rng.next();
   const roll = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 0.999999) : 0;
-  const count = range.min + Math.floor(roll * (range.max - range.min + 1));
+  const rolled = range.min + Math.floor(roll * (range.max - range.min + 1));
+  const baseCount = Math.min(10, Math.max(1, rolled));
+  const safeWrong = Math.max(0, Math.floor(wrongCount));
+  // 惩罚不能超过 baseCount - 1，保证至少留一根
+  const wrongPenalty = Math.min(safeWrong * CARROT_PENALTY_PER_WRONG, baseCount - 1);
+  const count = baseCount - wrongPenalty;
   return {
-    count: Math.min(10, Math.max(1, count)),
+    count,
     level,
     speedTier,
     rewardSeconds: Math.round(rewardSeconds * 10) / 10,
     totalActiveAnswerSeconds: Math.round(totalSeconds * 10) / 10,
     questionCount: safeCount,
     range,
+    baseCount,
+    wrongPenalty,
   };
 }
 
@@ -147,6 +166,12 @@ export interface LevelSummary {
   accuracy: number;
   carrots: CarrotReward;
   snapshot: RewardSnapshot;
+  /** 本关因答错扣掉的金币数 */
+  coinPenalty: number;
+  /** 本关答错跳过的题数，用于结算展示 */
+  wrongSkipped: number;
+  /** 本关答错过的题数，每题只计一次，是金币与胡萝卜惩罚的统一基数 */
+  wrongAnswered: number;
 }
 
 /** 生成一个唯一挑战 id，用作奖励结算的幂等键 */
@@ -166,6 +191,8 @@ export function summarizeLevel(
   rng: RandomSource = defaultRandom,
   submissionCount?: number,
   correctSubmissionCount?: number,
+  wrongSkipped = 0,
+  wrongAnswered = 0,
 ): LevelSummary {
   const firstTryCorrect = attempts.filter((attempt) => attempt.firstTryCorrect).length;
   const firstCompletion = isFirstCompletion(record, level, stage);
@@ -173,7 +200,14 @@ export function summarizeLevel(
   const totalSubmissions = submissionCount ?? attempts.length;
   const correctSubmissions = correctSubmissionCount ?? firstTryCorrect;
   const accuracy = totalSubmissions === 0 ? 0 : Math.round((correctSubmissions / totalSubmissions) * 100);
-  const carrots = calculateCarrotReward(level, totalActiveAnswerMs, questionCount, rng);
+  const safeSkipped = Math.max(0, Math.floor(wrongSkipped));
+  // 惩罚基数取答错过的题数，每题只扣一次；至少等于跳过数，兼容只传跳过数的旧调用
+  const safeWrong = Math.max(safeSkipped, Math.max(0, Math.floor(wrongAnswered)));
+  const carrots = calculateCarrotReward(level, totalActiveAnswerMs, questionCount, rng, safeWrong);
+  // 金币惩罚：只冲抵本关答题所得，超时题与被跳过题不发金币，首次通关奖励不被扣，整关金币最低为 0
+  const paidAttempts = attempts.filter((attempt) => !attempt.timedOut && !attempt.skipped);
+  const answerCoins = paidAttempts.length * COINS_PER_QUESTION;
+  const coinPenalty = Math.min(safeWrong * COIN_PENALTY_PER_WRONG, answerCoins);
   const snapshot: RewardSnapshot = {
     challengeId,
     algorithmVersion: REWARD_ALGORITHM_VERSION,
@@ -185,16 +219,21 @@ export function summarizeLevel(
     rangeMin: carrots.range.min,
     rangeMax: carrots.range.max,
     carrots: carrots.count,
+    wrongPenalty: carrots.wrongPenalty,
+    coinPenalty,
   };
   return {
     challengeId,
     stars: evaluateStars(correctSubmissions, totalSubmissions),
-    // 超时题不发金币，首次通关奖励照常给
-    coinsEarned: calculateCoins(attempts.filter((attempt) => !attempt.timedOut).length, firstCompletion),
+    // 超时题与跳过题不发金币，答错跳题另扣金币，首次通关奖励照常给
+    coinsEarned: calculateCoins(paidAttempts.length, firstCompletion) - coinPenalty,
     firstCompletion,
     accuracy,
     carrots,
     snapshot,
+    coinPenalty,
+    wrongSkipped: safeSkipped,
+    wrongAnswered: safeWrong,
   };
 }
 
@@ -245,6 +284,8 @@ export function applyLevelCompletion(
   }
   record.bestStars[key] = Math.max(record.bestStars[key] ?? 0, summary.stars);
   record.totalCoins += summary.firstCompletion ? FIRST_COMPLETION_BONUS : 0;
+  // 答题金币已实时发放，这里只扣回答错惩罚；惩罚上限是本关答题所得，不伤历史金币
+  record.totalCoins = Math.max(0, record.totalCoins - summary.coinPenalty);
   record.totalCarrots += summary.carrots.count;
   record.totalActiveAnswerMs += Math.max(0, activeAnswerMs);
   record.validSubmissionCount += Math.max(0, submissionCount);

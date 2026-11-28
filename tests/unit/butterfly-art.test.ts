@@ -64,4 +64,27 @@ describe('小兔子饰品穿戴', () => {
       expect(icon).toContain('class="accessory-icon"');
     }
   });
+
+  it('王冠、长项链、发卡、手提包、长辫各自渲染独立装饰层', () => {
+    const svg = rabbitSvg('idle', {
+      crown: { slot: 'crown', colorName: '阳光金', label: '阳光金王冠' },
+      necklace: { slot: 'necklace', colorName: '蜜桃粉', label: '蜜桃粉长项链' },
+      hairpin: { slot: 'hairpin', colorName: '葡萄紫', label: '葡萄紫发卡' },
+      handbag: { slot: 'handbag', colorName: '珊瑚橙', label: '珊瑚橙手提包' },
+      braid: { slot: 'braid', colorName: '晴空蓝', label: '晴空蓝长辫' },
+    });
+    for (const slot of ['crown', 'necklace', 'hairpin', 'handbag', 'braid']) {
+      expect(svg).toContain(`class="acc acc-${slot}"`);
+    }
+    expect(countMatches(svg, /class="acc acc-/g)).toBe(5);
+  });
+
+  it('五种新饰品图标与书桌背包图标一样都是完整 SVG', () => {
+    for (const slot of ['crown', 'necklace', 'hairpin', 'handbag', 'braid'] as const) {
+      const icon = accessoryIconSvg(slot, '阳光金');
+      expect(icon.startsWith('<svg')).toBe(true);
+      expect(icon).toContain('</svg>');
+      expect(icon).toContain('class="accessory-icon"');
+    }
+  });
 });

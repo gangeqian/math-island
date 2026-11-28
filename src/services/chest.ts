@@ -18,8 +18,10 @@ export const CARROTS_PER_CHEST = 100;
 /** 五个核心部位，第一版必须完整支持穿戴与替换 */
 export const CORE_SLOTS: AccessorySlot[] = ['hat', 'clothes', 'pants', 'skirt', 'shoes'];
 
-/** 第 6 个候选项的扩展部位池 */
-export const EXTRA_SLOTS: AccessorySlot[] = ['bowtie', 'glasses', 'backpack'];
+/** 第 6 个候选项的扩展部位池：原有领结眼镜背包，加上新增的王冠项链发卡手提包长辫 */
+export const EXTRA_SLOTS: AccessorySlot[] = [
+  'bowtie', 'glasses', 'backpack', 'crown', 'necklace', 'hairpin', 'handbag', 'braid',
+];
 
 /** 部位及其中文名，顺序固定，便于稳定生成与展示 */
 export const ACCESSORY_SLOTS: { id: AccessorySlot; name: string }[] = [
@@ -30,7 +32,12 @@ export const ACCESSORY_SLOTS: { id: AccessorySlot; name: string }[] = [
   { id: 'shoes', name: '鞋子' },
   { id: 'bowtie', name: '领结' },
   { id: 'glasses', name: '眼镜' },
-  { id: 'backpack', name: '背包' },
+  { id: 'backpack', name: '书包' },
+  { id: 'crown', name: '王冠' },
+  { id: 'necklace', name: '长项链' },
+  { id: 'hairpin', name: '发卡' },
+  { id: 'handbag', name: '手提包' },
+  { id: 'braid', name: '长辫' },
 ];
 
 /** 儿童友好的鲜亮配色，按解锁顺序循环取用 */
@@ -149,5 +156,12 @@ export function equipOption(outfit: Outfit, option: ChestOption): Outfit {
     colorName: option.colorName,
     label: option.label,
   };
+  return next;
+}
+
+/** 脱下某个部位的饰品，其余部位保持不变 */
+export function unequipOption(outfit: Outfit, slot: AccessorySlot): Outfit {
+  const next: Outfit = { ...outfit };
+  delete next[slot];
   return next;
 }

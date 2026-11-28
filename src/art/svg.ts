@@ -90,8 +90,68 @@ function backpackLayer(color: AccessoryColor): string {
   </g>`;
 }
 
-/** 按造型绘制两只耳朵：垂耳圆润下垂、圆耳短小、长耳挺拔 */
-function earsLayer(fur: string, furShade: string, inner: string, earType: 'flop' | 'round' | 'long'): string {
+/** 王冠：戴在头顶的金色尖齿皇冠 */
+function crownLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-crown">
+    <path d="M50 42 L50 22 L58 31 L66 17 L74 31 L82 17 L90 31 L90 42 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="49" y="40" width="42" height="9" rx="3" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <circle cx="66" cy="27" r="3.4" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>
+    <circle cx="74" cy="27" r="3.4" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>
+    <circle cx="70" cy="36" r="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>
+  </g>`;
+}
+
+/** 长项链：从领口垂到胸前的长链与吊坠 */
+function necklaceLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-necklace">
+    <path d="M52 100 Q70 148 88 100" fill="none" stroke="${color.dark}" stroke-width="3.2" stroke-linecap="round"/>
+    <circle cx="70" cy="141" r="5" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
+    <path d="M70 146 L64 153 L70 162 L76 153 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.6" stroke-linejoin="round"/>
+  </g>`;
+}
+
+/** 发卡：别在头侧的蝴蝶结发夹 */
+function hairpinLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-hairpin">
+    <path d="M100 50 L86 44 L86 58 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M100 50 L114 44 L114 58 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="100" cy="51" r="4.2" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
+    <path d="M96 56 L92 64 M104 56 L108 64" fill="none" stroke="${color.dark}" stroke-width="1.8" stroke-linecap="round"/>
+  </g>`;
+}
+
+/** 手提包：拎在手边的小手提包 */
+function handbagLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-handbag">
+    <path d="M106 126 Q108 115 115 115 Q122 115 124 126" fill="none" stroke="${color.dark}" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M101 128 Q101 124 105 124 L125 124 Q129 124 129 128 L129 151 Q129 155 125 155 L105 155 Q101 155 101 151 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M101 133 L129 133" fill="none" stroke="${color.dark}" stroke-width="1.6"/>
+    <rect x="110" y="138" width="10" height="9" rx="2.5" fill="${color.light}" stroke="${color.dark}" stroke-width="1.5"/>
+  </g>`;
+}
+
+/** 长辫：从头顶高高立起的分节辫子，顶端系蝴蝶结 */
+function braidLayer(color: AccessoryColor): string {
+  return `<g class="acc acc-braid">
+    <path d="M62 42 Q70 34 78 42" fill="none" stroke="${color.dark}" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="70" cy="31" rx="8.5" ry="9.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <ellipse cx="70" cy="18" rx="7.2" ry="8.2" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <ellipse cx="70" cy="7" rx="5.6" ry="6.4" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+    <path d="M64 31 Q70 35 76 31 M65 18 Q70 22 75 18 M67 7 Q70 10 73 7" fill="none" stroke="${color.dark}" stroke-width="1.4" opacity="0.6"/>
+    <path d="M70 4 L61 -1 L61 9 Z M70 4 L79 -1 L79 9 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="70" cy="4" r="2.8" fill="${color.main}" stroke="${color.dark}" stroke-width="1.2"/>
+  </g>`;
+}
+
+/** 按造型绘制两只耳朵：垂耳圆润下垂、圆耳短小、长耳挺拔、尖耳与无耳 */
+function earsLayer(fur: string, furShade: string, inner: string, earType: 'flop' | 'round' | 'long' | 'pointy' | 'none'): string {
+  if (earType === 'none') return '';
+  if (earType === 'pointy') {
+    return `<path d="M50 58 L40 12 Q49 20 58 52 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M50 52 L45 24 Q51 30 55 49 Z" fill="${inner}"/>
+      <path d="M90 58 L100 12 Q91 20 82 52 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M90 52 L95 24 Q89 30 85 49 Z" fill="${inner}"/>`;
+  }
   if (earType === 'flop') {
     return `<path d="M52 56 C30 50 20 70 26 92 C31 106 45 100 52 82 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.5"/>
       <path d="M49 62 C33 60 28 74 33 88 C37 96 45 90 49 78 Z" fill="${inner}"/>
@@ -118,6 +178,45 @@ function spotsLayer(shade: string): string {
 }
 
 /**
+ * 小动物的脸部专属特征，叠在眼睛与鼻子之上，让每款一眼可辨。
+ * 兔子本体返回空串，不影响原有五款造型。
+ */
+function faceFeaturesLayer(kind: string): string {
+  if (kind === 'panda') {
+    return `<g class="face-feature"><ellipse cx="56" cy="69" rx="11" ry="13" fill="#3D3230" transform="rotate(-18 56 69)"/>
+      <ellipse cx="84" cy="69" rx="11" ry="13" fill="#3D3230" transform="rotate(18 84 69)"/>
+      <circle cx="59" cy="66" r="2" fill="#fff"/><circle cx="87" cy="66" r="2" fill="#fff"/>
+      <ellipse cx="70" cy="85" rx="5" ry="3.6" fill="#3D3230"/></g>`;
+  }
+  if (kind === 'tiger') {
+    return `<g class="face-feature" fill="#5A3B12">
+      <path d="M66 44 L68 58 L72 58 L74 44 L70 49 Z"/>
+      <path d="M48 58 Q44 66 48 74 L53 70 Q51 64 53 60 Z"/>
+      <path d="M92 58 Q96 66 92 74 L87 70 Q89 64 87 60 Z"/>
+      <ellipse cx="70" cy="84" rx="5" ry="3.6" fill="#5A3B12"/></g>`;
+  }
+  if (kind === 'bear') {
+    return `<g class="face-feature"><ellipse cx="70" cy="86" rx="12" ry="9" fill="#EBC6A0"/>
+      <ellipse cx="70" cy="82" rx="5" ry="3.6" fill="#6B4B35"/></g>`;
+  }
+  if (kind === 'fox') {
+    return `<g class="face-feature"><path d="M42 76 Q52 74 56 88 Q46 90 42 76 Z" fill="#FFF0D9"/>
+      <path d="M98 76 Q88 74 84 88 Q94 90 98 76 Z" fill="#FFF0D9"/>
+      <ellipse cx="70" cy="85" rx="5" ry="3.6" fill="#5A3020"/></g>`;
+  }
+  if (kind === 'penguin') {
+    return `<g class="face-feature"><path d="M60 82 L80 82 L70 94 Z" fill="#FFB52E" stroke="#D8891A" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M46 100 Q70 140 94 100 Q92 142 70 146 Q48 142 46 100 Z" fill="#FFFFFF" opacity="0.92"/></g>`;
+  }
+  if (kind === 'unicorn') {
+    return `<g class="face-feature"><path d="M70 8 L62 40 Q70 34 78 40 Z" fill="#FFD447" stroke="#E0A93B" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M64 24 L76 24 M66 32 L74 32" stroke="#E0A93B" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="46" cy="52" r="3" fill="#FF8FA3"/><circle cx="94" cy="50" r="2.6" fill="#B388FF"/></g>`;
+  }
+  return '';
+}
+
+/**
  * 小兔子 SVG。outfit 为当前穿戴的饰品，按部位绘制，替换时只改变对应部位。
  * style 为兔子本体造型（默认 snow 保持旧调用与 logo 不变），可与饰品叠加。
  */
@@ -139,7 +238,8 @@ export function rabbitSvg(
   const eye = mood === 'happy'
     ? '<path d="M50 68 Q56 61 62 68 M78 68 Q84 61 90 68" fill="none" stroke="#3D3230" stroke-width="3.2" stroke-linecap="round"/>'
     : '<ellipse cx="56" cy="68" rx="5" ry="6" fill="#3D3230"/><circle cx="57.6" cy="66" r="1.8" fill="#fff"/><ellipse cx="84" cy="68" rx="5" ry="6" fill="#3D3230"/><circle cx="85.6" cy="66" r="1.8" fill="#fff"/>';
-  // 饰品按从里到外顺序绘制：裤子、裙子、上衣、身体、鞋子、帽子、领结、眼镜、背包。
+  // 饰品按从里到外顺序绘制：裤子、裙子、上衣、身体、鞋子、帽子、领结、眼镜、背包，
+  // 以及新增的长辫、发卡、王冠、项链、手提包。
   const pants = outfit.pants ? pantsLayer(colorByName(outfit.pants.colorName)) : '';
   const skirt = outfit.skirt ? skirtLayer(colorByName(outfit.skirt.colorName)) : '';
   const clothes = outfit.clothes ? clothesLayer(colorByName(outfit.clothes.colorName)) : '';
@@ -148,8 +248,14 @@ export function rabbitSvg(
   const bowtie = outfit.bowtie ? bowtieLayer(colorByName(outfit.bowtie.colorName)) : '';
   const glasses = outfit.glasses ? glassesLayer(colorByName(outfit.glasses.colorName)) : '';
   const backpack = outfit.backpack ? backpackLayer(colorByName(outfit.backpack.colorName)) : '';
+  const crown = outfit.crown ? crownLayer(colorByName(outfit.crown.colorName)) : '';
+  const necklace = outfit.necklace ? necklaceLayer(colorByName(outfit.necklace.colorName)) : '';
+  const hairpin = outfit.hairpin ? hairpinLayer(colorByName(outfit.hairpin.colorName)) : '';
+  const handbag = outfit.handbag ? handbagLayer(colorByName(outfit.handbag.colorName)) : '';
+  const braid = outfit.braid ? braidLayer(colorByName(outfit.braid.colorName)) : '';
   const ears = earsLayer(fur, furShade, earInner, def.earType);
   const spots = def.spots ? spotsLayer(furShade) : '';
+  const features = faceFeaturesLayer(def.kind);
   return wrap('0 0 140 175', `
     <defs>
       <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="170%">
@@ -168,11 +274,15 @@ export function rabbitSvg(
       <ellipse cx="70" cy="122" rx="34" ry="37" fill="url(#${bodyId})"/>
       ${pants}
       ${skirt}
+      ${braid}
       ${ears}
       ${clothes}
       <circle cx="70" cy="75" r="38" fill="url(#${bodyId})"/>
       ${spots}
+      ${hairpin}
+      ${necklace}
       ${eye}
+      ${features}
       <ellipse cx="45" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
       <ellipse cx="95" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
       <path d="M63 80 Q70 86 77 80 Q70 78 63 80 Z" fill="#F27A8D"/>
@@ -184,7 +294,9 @@ export function rabbitSvg(
       <circle cx="70" cy="110" r="4.5" fill="#FFD97A" stroke="#E99A28" stroke-width="1"/>
       ${bowtie}
       ${backpack}
+      ${handbag}
       ${hat}
+      ${crown}
     </g>
   `, 'rabbit-svg');
 }
@@ -218,12 +330,39 @@ export function accessoryIconSvg(slot: AccessorySlot, colorName = '蜜桃粉'): 
     art = `<circle cx="14" cy="22" r="10" fill="#FFFFFF" fill-opacity="0.3" stroke="${color.dark}" stroke-width="2.6"/>
       <circle cx="34" cy="22" r="10" fill="#FFFFFF" fill-opacity="0.3" stroke="${color.dark}" stroke-width="2.6"/>
       <path d="M24 22 Q24 19 26 22 M4 20 L0 17 M44 20 L48 17" fill="none" stroke="${color.dark}" stroke-width="2.6" stroke-linecap="round"/>`;
-  } else {
-    // backpack
+  } else if (slot === 'backpack') {
     art = `<path d="M12 10 Q24 8 36 10 Q40 10 40 18 L40 36 Q40 40 36 40 L12 40 Q8 40 8 36 L8 18 Q8 10 12 10 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
       <path d="M8 20 Q24 22 40 20" fill="none" stroke="${color.dark}" stroke-width="1.8"/>
       <rect x="17" y="26" width="14" height="12" rx="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
       <path d="M17 10 Q17 3 24 4 Q31 3 31 10" fill="none" stroke="${color.dark}" stroke-width="2.4"/>`;
+  } else if (slot === 'crown') {
+    art = `<path d="M6 34 L6 14 L14 23 L24 8 L34 23 L42 14 L42 34 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="5" y="33" width="38" height="8" rx="2.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <circle cx="20" cy="22" r="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>
+      <circle cx="28" cy="22" r="3" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>
+      <circle cx="24" cy="31" r="2.6" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2"/>`;
+  } else if (slot === 'necklace') {
+    art = `<path d="M10 8 Q24 40 38 8" fill="none" stroke="${color.dark}" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="24" cy="34" r="4" fill="${color.light}" stroke="${color.dark}" stroke-width="1.6"/>
+      <path d="M24 38 L18 44 L24 50 L30 44 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  } else if (slot === 'hairpin') {
+    art = `<path d="M24 24 L8 14 L8 34 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M24 24 L40 14 L40 34 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="24" cy="24" r="5" fill="${color.light}" stroke="${color.dark}" stroke-width="2"/>
+      <path d="M18 34 L14 42 M30 34 L34 42" fill="none" stroke="${color.dark}" stroke-width="2" stroke-linecap="round"/>`;
+  } else if (slot === 'handbag') {
+    art = `<path d="M16 14 Q17 5 24 5 Q31 5 32 14" fill="none" stroke="${color.dark}" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M10 15 Q10 12 13 12 L35 12 Q38 12 38 15 L38 38 Q38 41 35 41 L13 41 Q10 41 10 38 Z" fill="${color.main}" stroke="${color.dark}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M10 20 L38 20" fill="none" stroke="${color.dark}" stroke-width="1.6"/>
+      <rect x="19" y="25" width="10" height="9" rx="2" fill="${color.light}" stroke="${color.dark}" stroke-width="1.5"/>`;
+  } else {
+    // braid 长辫
+    art = `<ellipse cx="24" cy="32" rx="8" ry="7" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <ellipse cx="24" cy="21" rx="7" ry="6.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <ellipse cx="24" cy="11" rx="5.5" ry="5.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <path d="M19 32 Q24 35 29 32 M19 21 Q24 24 29 21" fill="none" stroke="${color.dark}" stroke-width="1.3" opacity="0.6"/>
+      <path d="M24 6 L16 2 L16 11 Z M24 6 L32 2 L32 11 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4" stroke-linejoin="round"/>
+      <circle cx="24" cy="6" r="2.6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.2"/>`;
   }
   return wrap('0 0 48 44', art, 'accessory-icon');
 }

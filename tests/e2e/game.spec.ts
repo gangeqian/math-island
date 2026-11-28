@@ -56,7 +56,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.7.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.9.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
@@ -77,18 +77,13 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
   const rabbitAdvanced = await page.locator('.scene-rabbit').boundingBox();
 
-  // 答错当场提示但不回退题目：进度保持 1/5，可继续作答
-  await clickWrongAnswer(page);
-  await expect(page.locator('.feedback-line.is-wrong')).toBeVisible();
-  await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
-  await expect(page.locator('.answer-btn:not([disabled])')).toHaveCount(4, { timeout: 10_000 });
-  await expect(page.locator('#game-coins [data-coin-count]')).toHaveText('10');
-
-  // 连续答错两次触发教学提示，提示后仍停留在原题
+  // 第一次答错：给教学提示并停留原题，进度保持 1/5，可继续作答
   await clickWrongAnswer(page);
   await expect(page.locator('.hint-card')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: `${SHOTS}/04-hint.png`, fullPage: true });
   await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
+  await expect(page.locator('.answer-btn:not([disabled])')).toHaveCount(4, { timeout: 10_000 });
+  await expect(page.locator('#game-coins [data-coin-count]')).toHaveText('3');
 
   // 答错期间兔子停留原地：位置与答对第 1 题后保持一致，不再跳回起点
   const rabbitWhileWrong = await page.locator('.scene-rabbit').boundingBox();
@@ -113,7 +108,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
 
   await expect(page.locator('.page-result')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.result-stars .is-earned')).toHaveCount(2);
-  await expect(page.locator('.reward-coins strong')).toHaveText('+70');
+  await expect(page.locator('.reward-coins strong')).toHaveText('+18');
   await expect(page.locator('.carrot-reward')).toBeVisible();
   const carrotCount = await page.locator('.reward-carrot').count();
   expect(carrotCount).toBeGreaterThanOrEqual(1);
@@ -121,10 +116,10 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.screenshot({ path: `${SHOTS}/05-result.png`, fullPage: true });
 
   await page.locator('[data-action="home"]').click();
-  await expect(page.locator('#menu-coins')).toHaveText('70');
+  await expect(page.locator('#menu-coins')).toHaveText('18');
   await expect(page.locator('#menu-carrots')).toHaveText(String(carrotCount));
   await page.reload();
-  await expect(page.locator('#menu-coins')).toHaveText('70');
+  await expect(page.locator('#menu-coins')).toHaveText('18');
   await expect(page.locator('#menu-carrots')).toHaveText(String(carrotCount));
 
   await page.locator('[data-action="report"]').click();
@@ -372,7 +367,7 @@ test('Service Worker 缓存后离线仍可打开主页', async ({ browser }) => 
   await context.close();
 });
 
-test('换造型：五款兔子开局全解锁，选中即换并存档', async ({ page }) => {
+test('换造型：五款基本款开局全解锁，选中即换并存档', async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   await page.goto('/');
@@ -381,8 +376,9 @@ test('换造型：五款兔子开局全解锁，选中即换并存档', async ({
 
   await page.locator('[data-action="style"]').click();
   await expect(page.locator('.page-style')).toBeVisible();
-  await expect(page.locator('.style-card')).toHaveCount(5);
+  await expect(page.locator('.style-card')).toHaveCount(11);
   await expect(page.locator('.style-card.is-active')).toHaveCount(1);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(6);
   await expect(page.locator('.style-card[data-style="milk"]')).toContainText('奶茶斑点');
   await page.screenshot({ path: `${SHOTS}/17-style-panel.png`, fullPage: true });
 
@@ -411,10 +407,10 @@ test('水果铺：花金币买水果吃动图，涨聪明值并联动解锁动�
   const consoleErrors: string[] = [];
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   await page.goto('/');
-  // 预置 1100 金币，苹果 500 加香蕉 600 刚好买两次
+  // 预置 550 金币，苹果 250 加香蕉 300 刚好买两次
   await page.evaluate(() => {
     localStorage.setItem('number-adventure-save', JSON.stringify({
-      version: 6, questionCount: 5, totalCoins: 1100, rabbitStyle: 'snow', unlockedAnimals: [], cheeringAnimals: [], fruitCollection: {}, eatenFruitCount: 0,
+      version: 6, questionCount: 5, totalCoins: 550, rabbitStyle: 'snow', unlockedAnimals: [], cheeringAnimals: [], fruitCollection: {}, eatenFruitCount: 0,
     }));
   });
   await page.reload();
@@ -422,13 +418,13 @@ test('水果铺：花金币买水果吃动图，涨聪明值并联动解锁动�
   await page.locator('[data-action="fruit-shop"]').click();
   await expect(page.locator('.page-fruit-shop')).toBeVisible();
   await expect(page.locator('.fruit-card')).toHaveCount(6);
-  await expect(page.locator('#shop-coins')).toHaveText('1100');
+  await expect(page.locator('#shop-coins')).toHaveText('550');
   await expect(page.locator('.smart-title')).toContainText('聪明值 0');
-  await expect(page.locator('.fruit-card[data-fruit="apple"] .fruit-card-price')).toContainText('500');
-  await expect(page.locator('.fruit-card[data-fruit="watermelon"] .fruit-card-price')).toContainText('1000');
+  await expect(page.locator('.fruit-card[data-fruit="apple"] .fruit-card-price')).toContainText('250');
+  await expect(page.locator('.fruit-card[data-fruit="watermelon"] .fruit-card-price')).toContainText('500');
   await page.screenshot({ path: `${SHOTS}/19-fruit-shop.png`, fullPage: true });
 
-  // 买红苹果：扣 500，聪明值 +1，兔子染成红色，还没解锁动物
+  // 买红苹果：扣 250，聪明值 +1，兔子染成红色，还没解锁动物
   await page.locator('.fruit-card[data-fruit="apple"]').click();
   await expect(page.locator('.page-fruit-eating')).toBeVisible();
   await expect(page.locator('.rabbit-eating-svg')).toHaveCount(1);
@@ -440,7 +436,7 @@ test('水果铺：花金币买水果吃动图，涨聪明值并联动解锁动�
 
   await page.locator('[data-action="done"]').click();
   await expect(page.locator('.page-fruit-shop')).toBeVisible();
-  await expect(page.locator('#shop-coins')).toHaveText('600');
+  await expect(page.locator('#shop-coins')).toHaveText('300');
   await expect(page.locator('.smart-title')).toContainText('聪明值 1');
 
   // 买香蕉：扣到 0，聪明值 +2，解锁 1 只动物
@@ -487,7 +483,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.7.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.9.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
@@ -632,8 +628,158 @@ test('每题倒计时翻倍，超时后可继续作答但该题无金币', async
 
   for (let index = 0; index < 4; index += 1) await clickCorrectAnswer(page);
   await expect(page.locator('.page-result')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.timeout-note')).toContainText('少拿了 10 枚金币');
+  await expect(page.locator('.timeout-note')).toContainText('少拿了 3 枚金币');
   await expect(page.locator('.stat-item').filter({ hasText: '超时题数' })).toContainText('1');
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('每题答错两次直接跳过，兔子停留原地并扣金币与胡萝卜', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 7, questionCount: 5 })));
+  await page.reload();
+
+  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-stage="1"]').click();
+  await expect(page.locator('.progress-text')).toHaveText('0/5');
+
+  const rabbitBefore = await page.locator('.scene-rabbit').boundingBox();
+  // 第一题第一次错：出提示，停留 0/5
+  await clickWrongAnswer(page);
+  await expect(page.locator('.hint-card')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.progress-text')).toHaveText('0/5', { timeout: 10_000 });
+  // 第二次错：直接跳到第二题，进度 1/5
+  await clickWrongAnswer(page);
+  await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
+  // 兔子停留原地，没有前进
+  await page.waitForTimeout(600);
+  const rabbitAfterSkip = await page.locator('.scene-rabbit').boundingBox();
+  if (rabbitBefore && rabbitAfterSkip) {
+    expect(Math.abs(rabbitAfterSkip.x - rabbitBefore.x)).toBeLessThan(20);
+  }
+  await page.screenshot({ path: `${SHOTS}/30-second-wrong-skip.png`, fullPage: true });
+
+  // 剩下 4 题全答对通关，结算页给出答错惩罚说明
+  for (let index = 0; index < 4; index += 1) await clickCorrectAnswer(page);
+  await expect(page.locator('.page-result')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.wrong-penalty-note')).toContainText('1 题答错了');
+  await expect(page.locator('.wrong-penalty-note')).toContainText('2 枚金币');
+  await expect(page.locator('.stat-item').filter({ hasText: '答错次数' })).toContainText('2');
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('我的装扮里每件饰品可穿可脱', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  await page.evaluate(() => {
+    const outfit = {
+      hat: { slot: 'hat', colorName: '蜜桃粉', label: '蜜桃粉帽子' },
+      clothes: { slot: 'clothes', colorName: '晴空蓝', label: '晴空蓝上衣' },
+    };
+    localStorage.setItem('number-adventure-save', JSON.stringify({
+      version: 7,
+      openedChests: 1,
+      totalCarrots: 100,
+      outfit,
+      ownedAccessories: [outfit.hat, outfit.clothes],
+    }));
+  });
+  await page.reload();
+
+  await page.locator('[data-action="wardrobe"]').click();
+  await expect(page.locator('.page-wardrobe')).toBeVisible();
+  await expect(page.locator('.wardrobe-item')).toHaveCount(2);
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(2);
+
+  // 点击穿着中的帽子脱下：穿着数变 1，兔子身上不再有帽子
+  await page.locator('.wardrobe-item.is-wearing').first().click();
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(1);
+  await expect(page.locator('.wardrobe-rabbit .acc-hat')).toHaveCount(0);
+  // 再点击脱下的那件穿上：恢复 2 件
+  await page.locator('.wardrobe-item:not(.is-wearing)').first().click();
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(2);
+  await expect(page.locator('.wardrobe-rabbit .acc-hat')).toHaveCount(1);
+  await page.screenshot({ path: `${SHOTS}/31-wardrobe-toggle.png`, fullPage: true });
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('换造型：五款基本款免费，小动物造型用金币或胡萝卜购买解锁', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({
+    version: 7, totalCoins: 900, totalCarrots: 70,
+  })));
+  await page.reload();
+
+  await page.locator('[data-action="style"]').click();
+  await expect(page.locator('.page-style')).toBeVisible();
+  // 11 款造型：5 基本 + 6 购买款
+  await expect(page.locator('.style-card')).toHaveCount(11);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(6);
+  // 基本款可直接换
+  await page.locator('.style-card[data-style="tea"]').click();
+  await expect(page.locator('.style-card[data-style="tea"]')).toHaveClass(/is-active/);
+
+  // 用 400 金币买小熊：扣款后解锁并自动穿上
+  const bear = page.locator('.style-card[data-style="bear"]');
+  await expect(bear).toContainText('400');
+  await bear.locator('[data-buy="coins"]').click();
+  await expect(bear).toHaveClass(/is-active/);
+  await expect(bear).not.toHaveClass(/is-locked/);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(5);
+  await page.screenshot({ path: `${SHOTS}/32-style-unlock.png`, fullPage: true });
+
+  // 返回主页看金币被扣：900 - 400 = 500
+  await page.locator('.page-style [data-action="back"]').click();
+  await expect(page.locator('#menu-coins')).toHaveText('500');
+  // 再次进入，小熊仍是解锁可选
+  await page.locator('[data-action="style"]').click();
+  await expect(page.locator('.style-card[data-style="bear"]')).not.toHaveClass(/is-locked/);
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('新增的王冠、长项链、发卡、手提包、长辫可穿戴并正确渲染', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  const newItems = [
+    { slot: 'crown', colorName: '阳光金', label: '阳光金王冠' },
+    { slot: 'necklace', colorName: '蜜桃粉', label: '蜜桃粉长项链' },
+    { slot: 'hairpin', colorName: '葡萄紫', label: '葡萄紫发卡' },
+    { slot: 'handbag', colorName: '珊瑚橙', label: '珊瑚橙手提包' },
+    { slot: 'braid', colorName: '晴空蓝', label: '晴空蓝长辫' },
+  ];
+  await page.evaluate((items) => {
+    const outfit: Record<string, unknown> = {};
+    for (const item of items) outfit[item.slot] = item;
+    localStorage.setItem('number-adventure-save', JSON.stringify({
+      version: 7, openedChests: 1, totalCarrots: 100, outfit, ownedAccessories: items,
+    }));
+  }, newItems);
+  await page.reload();
+
+  await page.locator('[data-action="wardrobe"]').click();
+  await expect(page.locator('.page-wardrobe')).toBeVisible();
+  await expect(page.locator('.wardrobe-item')).toHaveCount(5);
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(5);
+  // 兔子上五层新饰品全部渲染
+  for (const slot of ['crown', 'necklace', 'hairpin', 'handbag', 'braid']) {
+    await expect(page.locator(`.wardrobe-rabbit .acc-${slot}`)).toHaveCount(1);
+  }
+  await page.screenshot({ path: `${SHOTS}/33-new-accessories.png`, fullPage: true });
+
+  // 新饰品同样可脱下再穿上
+  await page.locator('.wardrobe-item.is-wearing').first().click();
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(4);
+  await page.locator('.wardrobe-item:not(.is-wearing)').first().click();
+  await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(5);
 
   expect(consoleErrors).toEqual([]);
 });

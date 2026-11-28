@@ -4,7 +4,7 @@ import { carrotsToNextChest, pendingChestCount } from '../services/chest';
 import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services/customization';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.7.0';
+export const APP_VERSION = 'V1.9.0';
 
 export interface MainMenuHandlers {
   onStart: () => void;

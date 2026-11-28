@@ -28,6 +28,7 @@ import { renderFruitShop } from '../ui/fruit-shop';
 import { renderFruitEating } from '../ui/fruit-eating';
 import { renderLearningReport, renderPracticeSelect } from '../ui/learning-report';
 import { COINS_PER_QUESTION, questionTimeLimit } from '../services/question-timer';
+import type { PurchaseCurrency } from './types';
 import { AudioSystem } from '../services/audio';
 import {
   clearLearningProgress,
@@ -49,11 +50,13 @@ import {
   ownedKey,
   pendingChestCount,
   treasureChestCount,
+  unequipOption,
 } from '../services/chest';
 import {
   animalById,
   breakStreak,
   buyAndEatFruit,
+  buyStyle,
   registerCorrectStreak,
   streakThresholdFor,
   visibleCheeringAnimals,
@@ -92,6 +95,10 @@ export class GameManager {
   /** 本关超时题数与因此少得的金币 */
   private timeoutCount = 0;
   private coinsLostToTimeout = 0;
+  /** 本关因答错两次被跳过的题数，仅用于结算展示 */
+  private wrongSkipped = 0;
+  /** 本关答错过的题数，每题只计一次，是金币与胡萝卜惩罚的基数 */
+  private wrongAnswered = 0;
   /** 本题是否已扣过超时金币，避免超时后继续作答重复扣款 */
   private currentQuestionTimedOut = false;
 
@@ -207,7 +214,7 @@ export class GameManager {
     this.render(view);
   }
 
-  /** 换造型：五款兔子全解锁，选中即换并存档 */
+  /** 换造型：五款基本款免费切换，六款小动物造型购买解锁后可选 */
   private showStyle(): void {
     if (!this.machine.transition('STYLE_SELECT')) return;
     trackPage('/style');
@@ -222,6 +229,22 @@ export class GameManager {
         this.record.rabbitStyle = style;
         saveRecord(this.record);
         this.audio.play('click');
+        this.render(this.buildStyle());
+      },
+      onBuy: (style: RabbitStyle, currency: PurchaseCurrency) => {
+        const result = buyStyle(this.record, style, currency);
+        if (!result.ok) {
+          this.audio.play('wrong');
+          this.render(this.buildStyle());
+          return;
+        }
+        // 买下即穿上，金币或胡萝卜在 buyStyle 内已扣除
+        this.record.rabbitStyle = style;
+        saveRecord(this.record);
+        this.updateCoins();
+        this.bus.emit('carrotsChanged', this.record.totalCarrots);
+        this.audio.play('chest');
+        trackEvent('progress', 'style_unlock', style);
         this.render(this.buildStyle());
       },
     });
@@ -328,30 +351,22 @@ export class GameManager {
     if (!this.machine.transition('WARDROBE')) return;
     trackPage('/wardrobe');
     this.disposeScene();
-    this.render(renderWardrobe(this.record, {
-      onBack: () => this.showMenu(),
-      onWear: (item) => {
-        this.record.outfit = equipOption(this.record.outfit, {
-          slot: item.slot,
-          colorName: item.colorName,
-          label: item.label,
-        });
-        saveRecord(this.record);
-        this.audio.play('click');
-        this.render(this.buildWardrobe());
-      },
-    }));
+    this.render(this.buildWardrobe());
   }
 
   private buildWardrobe(): HTMLElement {
     return renderWardrobe(this.record, {
       onBack: () => this.showMenu(),
-      onWear: (item) => {
-        this.record.outfit = equipOption(this.record.outfit, {
-          slot: item.slot,
-          colorName: item.colorName,
-          label: item.label,
-        });
+      onToggle: (item, wearing) => {
+        if (wearing) {
+          this.record.outfit = unequipOption(this.record.outfit, item.slot);
+        } else {
+          this.record.outfit = equipOption(this.record.outfit, {
+            slot: item.slot,
+            colorName: item.colorName,
+            label: item.label,
+          });
+        }
         saveRecord(this.record);
         this.audio.play('click');
         this.render(this.buildWardrobe());
@@ -396,6 +411,8 @@ export class GameManager {
     this.newAnimalThisLevel = null;
     this.timeoutCount = 0;
     this.coinsLostToTimeout = 0;
+    this.wrongSkipped = 0;
+    this.wrongAnswered = 0;
     this.currentQuestionTimedOut = false;
     this.levelStartTime = performance.now();
     this.challengeId = createChallengeId(defaultRandom);
@@ -547,22 +564,29 @@ export class GameManager {
     if (!this.machine.transition('WRONG_FEEDBACK')) return;
     this.wrongCountCurrent += 1;
     this.levelWrongTotal += 1;
+    // 第一次答错就计入惩罚基数，同一题第二次错不再重复计
+    if (this.wrongCountCurrent === 1) this.wrongAnswered += 1;
     breakStreak(this.record);
     saveRecord(this.record);
     this.updateStreak();
-    // 只在反馈动画期间短暂锁按钮，随后立即解锁继续本题，可无限次改正
+    // 反馈动画期间短暂锁按钮，结束后第一次错停留本题、第二次错跳下一题
     this.panel?.setLocked(true);
     this.panel?.markWrong(button, ENCOURAGEMENTS[(this.levelWrongTotal - 1) % ENCOURAGEMENTS.length]);
     this.audio.play('wrong');
     this.recordWrongAnswer(question);
 
-    const needHint = this.levelWrongTotal >= 2 && !this.usedHintCurrent;
+    // 每题只允许错一次：第一次错给出教学提示并留在原题，第二次错直接跳过
+    const isSecondWrong = this.wrongCountCurrent >= 2;
     // 先清旧定时器，避免上一次反馈的回调抢先切走本次状态
     this.machine.clearTimers();
     this.machine.schedule(() => {
       if (this.machine.state !== 'WRONG_FEEDBACK') return;
-      // 同一题累计答错两次，展示教学提示后仍回到本题继续作答
-      if (needHint && this.machine.transition('HINT')) {
+      if (isSecondWrong) {
+        this.skipCurrentQuestion();
+        return;
+      }
+      // 第一次错：展示教学提示后仍回到本题继续作答
+      if (this.machine.transition('HINT')) {
         this.usedHintCurrent = true;
         this.gameView?.classList.add('has-hint');
         this.panel?.showHint(this.questions[this.questionIndex].hint);
@@ -571,6 +595,46 @@ export class GameManager {
       }
       this.resumeSameQuestion();
     }, this.reducedMotion ? 80 : 480);
+  }
+
+  /**
+   * 同一题第二次答错：本题记为未答对并计入错题本，跳到下一题。
+   * 兔子停留在原地不前进；跳题数进入结算，按温和档扣减金币与胡萝卜。
+   */
+  private skipCurrentQuestion(): void {
+    if (!this.machine.transition('QUESTION_SKIPPED')) return;
+    const question = this.questions[this.questionIndex];
+    this.wrongSkipped += 1;
+    if (question) {
+      const attempt: QuestionAttempt = {
+        questionId: question.id,
+        knowledgePoint: question.knowledgePoint,
+        firstTryCorrect: false,
+        wrongCount: this.wrongCountCurrent,
+        usedHint: this.usedHintCurrent,
+        difficulty: question.difficulty,
+        expression: question.expression,
+        answer: question.answer,
+        skipped: true,
+        timestamp: Date.now(),
+      };
+      this.attempts.push(attempt);
+      applyAttempt(this.record, attempt);
+    }
+    saveRecord(this.record);
+    this.updateStreak();
+    trackEvent('game', 'wrong_skip', `L${this.selectedLevel}`);
+
+    const advance = (): void => {
+      if (this.machine.state !== 'QUESTION_SKIPPED') return;
+      this.questionIndex += 1;
+      if (this.questionIndex >= this.questions.length) {
+        void this.finishLevel();
+      } else {
+        this.showQuestion();
+      }
+    };
+    this.machine.schedule(advance, this.reducedMotion ? 60 : 420);
   }
 
   /**
@@ -650,8 +714,8 @@ export class GameManager {
     applyAttempt(this.record, attempt);
     // 超时过的题金币收益归零，其余照常发放
     if (!this.currentQuestionTimedOut) {
-      this.record.totalCoins += 10;
-      this.roundCoinsEarned += 10;
+      this.record.totalCoins += COINS_PER_QUESTION;
+      this.roundCoinsEarned += COINS_PER_QUESTION;
       this.flyCoin(button);
     }
     // 只有不靠提示、一次答对的题才累计连对；攒够门槛认识一只新动物
@@ -719,6 +783,8 @@ export class GameManager {
       defaultRandom,
       this.sessionSubmissionCount,
       this.sessionCorrectSubmissions,
+      this.wrongSkipped,
+      this.wrongAnswered,
     );
     const chestsBefore = treasureChestCount(this.record.totalCarrots);
     applyLevelCompletion(
@@ -796,6 +862,9 @@ export class GameManager {
       streakThresholdFor(this.selectedLevel),
       this.timeoutCount,
       this.coinsLostToTimeout,
+      summary.wrongAnswered,
+      summary.coinPenalty,
+      summary.carrots.wrongPenalty,
     ));
   }
 

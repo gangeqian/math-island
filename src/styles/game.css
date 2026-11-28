@@ -1667,8 +1667,9 @@
 .wardrobe-items h3 {
   color: #8a5a12;
   font-size: clamp(18px, 2.2vw, 26px);
-  margin: 4px 0 14px;
+  margin: 4px 0 6px;
 }
+.wardrobe-tip { font-size: 12px; color: #9a8355; margin: 0 0 12px; }
 
 .wardrobe-grid {
   display: grid;
@@ -2190,6 +2191,36 @@
 }
 
 .style-card.is-active .style-card-state { background: #52ab70; }
+.style-card.is-locked { cursor: default; background: linear-gradient(160deg, #fffdf6, #f7f2e8); border-color: #e6dcc4; }
+.style-card.is-locked .style-card-art { opacity: 0.75; }
+.style-card-badge {
+  align-self: flex-end;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #f5a623;
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: -14px;
+}
+.style-card-price { display: flex; gap: 6px; margin-top: 3px; }
+.style-buy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: clamp(11px, 1.2vw, 13px);
+  font-weight: 900;
+  color: #7c5a24;
+  background: #fff4d6;
+  border: 2px solid #f0cf7b;
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.style-buy-btn svg { width: 15px; height: 15px; }
+.style-buy-btn:hover { background: #ffe9ac; }
+.style-buy-btn.is-poor { opacity: 0.5; }
+.style-tip { font-size: 12px; color: #9a8355; margin: 0 0 8px; }
 
 /* ===== 水果铺 ===== */
 .fruit-coins {
@@ -2653,6 +2684,18 @@
   font-size: clamp(11px, 1.2vw, 14px);
   font-weight: 700;
   color: #A96024;
+  text-align: center;
+}
+
+.wrong-penalty-note {
+  margin-top: 6px;
+  background: #FDECEC;
+  border: 2px dashed #E8A0A0;
+  border-radius: 12px;
+  padding: 5px 12px;
+  font-size: clamp(11px, 1.2vw, 14px);
+  font-weight: 700;
+  color: #B45050;
   text-align: center;
 }
 

@@ -2,8 +2,13 @@ export type DifficultyLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type Operator = '+' | '-';
 
-/** 小兔子的五种本体造型，开局全部可选，与饰品叠加 */
-export type RabbitStyle = 'snow' | 'cream' | 'tea' | 'gray' | 'milk';
+/** 小兔子造型：前五款是免费基本款，后六款是需用金币或胡萝卜购买的小动物造型 */
+export type RabbitStyle =
+  | 'snow' | 'cream' | 'tea' | 'gray' | 'milk'
+  | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn';
+
+/** 购买造型时使用的货币 */
+export type PurchaseCurrency = 'coins' | 'carrots';
 
 /** 六种水果，花金币购买后吃掉点亮图鉴 */
 export type FruitId = 'apple' | 'banana' | 'grape' | 'strawberry' | 'orange' | 'watermelon';
@@ -12,7 +17,10 @@ export type FruitId = 'apple' | 'banana' | 'grape' | 'strawberry' | 'orange' | '
 export type AnimalId = 'bear' | 'fox' | 'deer' | 'squirrel' | 'rabbit' | 'frog' | 'duck' | 'owl';
 
 /** 饰品可穿戴的部位。同一部位只保留一件，新选中的会替换旧的。 */
-export type AccessorySlot = 'hat' | 'clothes' | 'pants' | 'skirt' | 'shoes' | 'bowtie' | 'glasses' | 'backpack';
+export type AccessorySlot =
+  | 'hat' | 'clothes' | 'pants' | 'skirt' | 'shoes'
+  | 'bowtie' | 'glasses' | 'backpack'
+  | 'crown' | 'necklace' | 'hairpin' | 'handbag' | 'braid';
 
 /** 速度档：相对本难度阈值分为从容、普通、快速三档 */
 export type SpeedTier = 'relaxed' | 'normal' | 'fast';
@@ -29,6 +37,10 @@ export interface RewardSnapshot {
   rangeMin: number;
   rangeMax: number;
   carrots: number;
+  /** 本次因答错跳题扣掉的胡萝卜数，旧快照没有该字段 */
+  wrongPenalty?: number;
+  /** 本次因答错跳题扣掉的金币数，旧快照没有该字段 */
+  coinPenalty?: number;
 }
 
 /** 饰品配色：main 主色、dark 描边色、light 高光色 */
@@ -126,6 +138,8 @@ export interface QuestionAttempt {
   usedHint: boolean;
   /** 倒计时结束仍未作答，本题不发金币 */
   timedOut?: boolean;
+  /** 同一题答错两次被跳过，本题不发金币 */
+  skipped?: boolean;
   difficulty: DifficultyLevel;
   expression: string;
   answer: number;
@@ -159,8 +173,10 @@ export interface LearningRecord {
   totalCarrots: number;
   /** 已开启的宝箱数，累计胡萝卜每满 100 根可开一个 */
   openedChests: number;
-  /** 兔子当前造型，开局五款全解锁，可随时更换 */
+  /** 兔子当前造型，五款基本款全解锁，购买款需先解锁 */
   rabbitStyle: RabbitStyle;
+  /** 已购买解锁的非基本款造型，基本款不存入此列表 */
+  unlockedStyles: RabbitStyle[];
   /** 兔子当前穿戴的饰品，按部位保存 */
   outfit: Outfit;
   /** 已拥有的饰品列表（衣橱），按部位+颜色去重；当前穿戴是其中一部分 */

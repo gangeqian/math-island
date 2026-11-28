@@ -10,12 +10,16 @@ import type {
   DifficultyLevel,
   FruitId,
   LearningRecord,
+  PurchaseCurrency,
   RabbitStyle,
   RandomSource,
 } from '../core/types';
 import { defaultRandom } from '../math/random';
 
-/** 兔子造型：毛色、耳内色、斑点与耳型 */
+/** 造型的动物类别：前五款是兔子本体，后六款是购买解锁的小动物 */
+export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn';
+
+/** 兔子造型：毛色、耳内色、斑点、耳型，以及是否免费与购买价格 */
 export interface RabbitStyleDef {
   id: RabbitStyle;
   name: string;
@@ -23,20 +27,70 @@ export interface RabbitStyleDef {
   fur: string;
   furShade: string;
   earInner: string;
-  earType: 'flop' | 'round' | 'long';
+  earType: 'flop' | 'round' | 'long' | 'pointy' | 'none';
   spots: boolean;
+  kind: StyleKind;
+  /** 基本款免费开局解锁；非基本款需用金币或胡萝卜购买 */
+  basic: boolean;
+  priceCoins: number;
+  priceCarrots: number;
 }
 
 export const RABBIT_STYLES: RabbitStyleDef[] = [
-  { id: 'snow', name: '白雪垂耳', description: '雪白蓬松，耳朵软软垂下来', fur: '#FFFFFF', furShade: '#F1E9DE', earInner: '#FFAEC2', earType: 'flop', spots: false },
-  { id: 'cream', name: '奶油圆耳', description: '奶油色短毛，圆圆耳朵真可爱', fur: '#FFF3D9', furShade: '#F2DFB8', earInner: '#FFC1C9', earType: 'round', spots: false },
-  { id: 'tea', name: '茶色长耳', description: '茶色长耳，站得高高真精神', fur: '#D8B894', furShade: '#C09C76', earInner: '#F0B4A8', earType: 'long', spots: false },
-  { id: 'gray', name: '灰色小绒', description: '灰灰绒毛，摸上去软乎乎', fur: '#D8DDE2', furShade: '#B9C1C9', earInner: '#EFB6C0', earType: 'round', spots: false },
-  { id: 'milk', name: '奶茶斑点', description: '奶茶色身上有可爱小斑点', fur: '#EBD6BA', furShade: '#D3B692', earInner: '#F3BDB4', earType: 'flop', spots: true },
+  { id: 'snow', name: '白雪垂耳', description: '雪白蓬松，耳朵软软垂下来', fur: '#FFFFFF', furShade: '#F1E9DE', earInner: '#FFAEC2', earType: 'flop', spots: false, kind: 'rabbit', basic: true, priceCoins: 0, priceCarrots: 0 },
+  { id: 'cream', name: '奶油圆耳', description: '奶油色短毛，圆圆耳朵真可爱', fur: '#FFF3D9', furShade: '#F2DFB8', earInner: '#FFC1C9', earType: 'round', spots: false, kind: 'rabbit', basic: true, priceCoins: 0, priceCarrots: 0 },
+  { id: 'tea', name: '茶色长耳', description: '茶色长耳，站得高高真精神', fur: '#D8B894', furShade: '#C09C76', earInner: '#F0B4A8', earType: 'long', spots: false, kind: 'rabbit', basic: true, priceCoins: 0, priceCarrots: 0 },
+  { id: 'gray', name: '灰色小绒', description: '灰灰绒毛，摸上去软乎乎', fur: '#D8DDE2', furShade: '#B9C1C9', earInner: '#EFB6C0', earType: 'round', spots: false, kind: 'rabbit', basic: true, priceCoins: 0, priceCarrots: 0 },
+  { id: 'milk', name: '奶茶斑点', description: '奶茶色身上有可爱小斑点', fur: '#EBD6BA', furShade: '#D3B692', earInner: '#F3BDB4', earType: 'flop', spots: true, kind: 'rabbit', basic: true, priceCoins: 0, priceCarrots: 0 },
+  { id: 'bear', name: '棕棕小熊', description: '毛茸茸的棕熊，抱抱真暖和', fur: '#C08A5A', furShade: '#9A6738', earInner: '#EBC6A0', earType: 'round', spots: false, kind: 'bear', basic: false, priceCoins: 400, priceCarrots: 80 },
+  { id: 'fox', name: '火红小狐狸', description: '尖尖耳朵，尾巴蓬松又机灵', fur: '#F08A4B', furShade: '#C9632A', earInner: '#FFE0CE', earType: 'pointy', spots: false, kind: 'fox', basic: false, priceCoins: 750, priceCarrots: 130 },
+  { id: 'panda', name: '黑白小熊猫', description: '黑眼圈一转，憨态可掬', fur: '#FFFFFF', furShade: '#E4E4E4', earInner: '#3D3230', earType: 'round', spots: false, kind: 'panda', basic: false, priceCoins: 1250, priceCarrots: 220 },
+  { id: 'tiger', name: '威风小老虎', description: '身上带条纹，额头有个王字', fur: '#F5A623', furShade: '#D48806', earInner: '#FFE0B2', earType: 'round', spots: false, kind: 'tiger', basic: false, priceCoins: 1750, priceCarrots: 300 },
+  { id: 'penguin', name: '呆萌小企鹅', description: '黑白小燕尾，走起路来摇摇摆', fur: '#4A5560', furShade: '#2D3742', earInner: '#FFFFFF', earType: 'none', spots: false, kind: 'penguin', basic: false, priceCoins: 2500, priceCarrots: 440 },
+  { id: 'unicorn', name: '梦幻独角兽', description: '额头一只角，身上闪闪发光', fur: '#FDE6F5', furShade: '#EFC4E2', earInner: '#FFB6D9', earType: 'long', spots: false, kind: 'unicorn', basic: false, priceCoins: 4000, priceCarrots: 750 },
 ];
 
 export function styleById(id: RabbitStyle): RabbitStyleDef {
   return RABBIT_STYLES.find((style) => style.id === id) ?? RABBIT_STYLES[0];
+}
+
+/** 五款基本造型，开局全部免费解锁 */
+export const BASIC_STYLE_IDS: RabbitStyle[] = RABBIT_STYLES.filter((style) => style.basic).map((style) => style.id);
+
+export function isBasicStyle(id: RabbitStyle): boolean {
+  return styleById(id).basic;
+}
+
+/** 造型是否已可用：基本款恒可用，购买款看存档解锁列表 */
+export function isStyleUnlocked(record: LearningRecord, id: RabbitStyle): boolean {
+  return isBasicStyle(id) || record.unlockedStyles.includes(id);
+}
+
+export interface BuyStyleResult {
+  ok: boolean;
+  price: number;
+  currency: PurchaseCurrency;
+}
+
+/** 用金币或胡萝卜购买一款造型，成功后扣款并写入解锁列表 */
+export function buyStyle(
+  record: LearningRecord,
+  id: RabbitStyle,
+  currency: PurchaseCurrency,
+): BuyStyleResult {
+  const def = styleById(id);
+  const price = currency === 'carrots' ? def.priceCarrots : def.priceCoins;
+  if (def.basic || record.unlockedStyles.includes(id) || price <= 0) {
+    return { ok: false, price, currency };
+  }
+  const balance = currency === 'carrots' ? record.totalCarrots : record.totalCoins;
+  if (!Number.isFinite(balance) || balance < price) {
+    return { ok: false, price, currency };
+  }
+  if (currency === 'carrots') record.totalCarrots -= price;
+  else record.totalCoins -= price;
+  record.unlockedStyles.push(id);
+  return { ok: true, price, currency };
 }
 
 /** 六种水果：名字、颜色、图标用色与金币价格 */
@@ -50,19 +104,19 @@ export interface FruitDef {
 }
 
 export const FRUITS: FruitDef[] = [
-  { id: 'apple', name: '红苹果', color: '#F2635F', light: '#FFB3AD', dark: '#C93E3B', price: 500 },
-  { id: 'banana', name: '黄香蕉', color: '#FFD447', light: '#FFF0A0', dark: '#D3A417', price: 600 },
-  { id: 'strawberry', name: '草莓', color: '#FF6B81', light: '#FFB3BF', dark: '#C93E55', price: 700 },
-  { id: 'orange', name: '甜橙', color: '#FF9F45', light: '#FFD9A0', dark: '#CE7018', price: 800 },
-  { id: 'grape', name: '紫葡萄', color: '#B388FF', light: '#DFC9FF', dark: '#7B54B8', price: 900 },
-  { id: 'watermelon', name: '西瓜', color: '#5AC86E', light: '#B6EBBF', dark: '#2F9446', price: 1000 },
+  { id: 'apple', name: '红苹果', color: '#F2635F', light: '#FFB3AD', dark: '#C93E3B', price: 250 },
+  { id: 'banana', name: '黄香蕉', color: '#FFD447', light: '#FFF0A0', dark: '#D3A417', price: 300 },
+  { id: 'strawberry', name: '草莓', color: '#FF6B81', light: '#FFB3BF', dark: '#C93E55', price: 350 },
+  { id: 'orange', name: '甜橙', color: '#FF9F45', light: '#FFD9A0', dark: '#CE7018', price: 400 },
+  { id: 'grape', name: '紫葡萄', color: '#B388FF', light: '#DFC9FF', dark: '#7B54B8', price: 450 },
+  { id: 'watermelon', name: '西瓜', color: '#5AC86E', light: '#B6EBBF', dark: '#2F9446', price: 500 },
 ];
 
 export function fruitById(id: FruitId): FruitDef {
   return FRUITS.find((fruit) => fruit.id === id) ?? FRUITS[0];
 }
 
-/** 单个水果的价格，最低 500 金币起步 */
+/** 单个水果的价格，最低 250 金币起步 */
 export function fruitPrice(id: FruitId): number {
   return fruitById(id).price;
 }

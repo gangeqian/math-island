@@ -11,6 +11,8 @@ import {
   speedTierFor,
   summarizeLevel,
   validateRewardMatrix,
+  COIN_PENALTY_PER_WRONG,
+  CARROT_PENALTY_PER_WRONG,
 } from '../../src/services/rewards';
 import { SeededRandom } from '../../src/math/random';
 import { clearRecord, createEmptyRecord, loadRecord, migrateRecord, saveRecord, SAVE_VERSION } from '../../src/services/storage';
@@ -21,6 +23,7 @@ import {
   carrotsToNextChest,
   chestProgressPercent,
   CORE_SLOTS,
+  EXTRA_SLOTS,
   equipOption,
   generateChestOptions,
   ownedKey,
@@ -117,12 +120,12 @@ describe('游戏状态机', () => {
 });
 
 describe('金币与星星奖励', () => {
-  it('首次答对五题的奖励为 70 金币和 3 星', () => {
+  it('首次答对五题的奖励为 20 金币和 3 星', () => {
     const record = createEmptyRecord();
     const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
     const summary = summarizeLevel(record, 4, 1, attempts, 'c1', 0, 5);
     expect(summary.firstCompletion).toBe(true);
-    expect(summary.coinsEarned).toBe(70);
+    expect(summary.coinsEarned).toBe(20);
     expect(summary.stars).toBe(3);
     expect(summary.accuracy).toBe(100);
   });
@@ -134,8 +137,8 @@ describe('金币与星星奖励', () => {
     applyLevelCompletion(record, 4, 1, first, 0, 5);
     const again = summarizeLevel(record, 4, 1, attempts, 'c2', 0, 5);
     expect(again.firstCompletion).toBe(false);
-    expect(again.coinsEarned).toBe(50);
-    expect(record.totalCoins).toBe(20);
+    expect(again.coinsEarned).toBe(15);
+    expect(record.totalCoins).toBe(5);
   });
 
   it('星星按 90% 三星、70% 二星、其余一星', () => {
@@ -152,7 +155,7 @@ describe('金币与星星奖励', () => {
 describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
   it('矩阵配置合法：区间 1～10、有序，跨难度与跨速度期望不下降', () => {
     expect(validateRewardMatrix()).toBe(true);
-    expect(REWARD_ALGORITHM_VERSION).toBe(3);
+    expect(REWARD_ALGORITHM_VERSION).toBe(5);
   });
 
   it('速度档阈值按难度分组', () => {
@@ -378,6 +381,21 @@ describe('饰品选择与穿戴', () => {
     expect(ACCESSORY_SLOTS.some((slot) => slot.id === 'glasses')).toBe(true);
   });
 
+  it('新增五种饰品都有槽位、中文名并进入扩展池', () => {
+    const newSlots = ['crown', 'necklace', 'hairpin', 'handbag', 'braid'] as const;
+    const names: Record<string, string> = {
+      crown: '王冠', necklace: '长项链', hairpin: '发卡', handbag: '手提包', braid: '长辫',
+    };
+    for (const slot of newSlots) {
+      expect(ACCESSORY_SLOTS.some((item) => item.id === slot && item.name === names[slot])).toBe(true);
+      expect(EXTRA_SLOTS).toContain(slot);
+      const worn = equipOption({}, { slot, colorName: '阳光金', label: `阳光金${names[slot]}` });
+      expect(worn[slot]?.colorName).toBe('阳光金');
+    }
+    // 书包沿用已有 backpack 槽位，中文名已统一为书包
+    expect(ACCESSORY_SLOTS.some((item) => item.id === 'backpack' && item.name === '书包')).toBe(true);
+  });
+
   it('饰品唯一键用于衣橱去重', () => {
     const a = { slot: 'hat' as const, colorName: '蜜桃粉' };
     const b = { slot: 'hat' as const, colorName: '蜜桃粉' };
@@ -388,9 +406,9 @@ describe('饰品选择与穿戴', () => {
 });
 
 describe('本地存档与迁移', () => {
-  it('新存档版本号为 V1.6', () => {
+  it('新存档版本号为 V1.8', () => {
     expect(createEmptyRecord().version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBe(7);
   });
 
   it('保存后重新读取可恢复学习记录', () => {
@@ -442,7 +460,7 @@ describe('本地存档与迁移', () => {
     }];
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(6);
+    expect(loaded.version).toBe(7);
     expect(loaded.totalCarrots).toBe(250);
     expect(loaded.openedChests).toBe(2);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
@@ -471,12 +489,119 @@ describe('本地存档与迁移', () => {
     delete (legacy as Partial<typeof legacy>).eatenFruitCount;
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(6);
+    expect(loaded.version).toBe(7);
     expect(loaded.totalCoins).toBe(320);
     expect(loaded.totalCarrots).toBe(180);
     expect(loaded.rabbitStyle).toBe('snow');
     expect(loaded.unlockedAnimals).toEqual([]);
     expect(loaded.fruitCollection).toEqual({});
     expect(loaded.eatenFruitCount).toBe(0);
+  });
+});
+
+describe('答错惩罚（温和档）', () => {
+  it('胡萝卜每错一题扣一根，但至少保留一根', () => {
+    // 固定随机数取区间上限，第 8 级从容档为 8 根
+    const clean = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 });
+    expect(clean.baseCount).toBe(8);
+    expect(clean.wrongPenalty).toBe(0);
+    const twoWrong = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 }, 2);
+    expect(twoWrong.count).toBe(6);
+    expect(twoWrong.wrongPenalty).toBe(2 * CARROT_PENALTY_PER_WRONG);
+    // 错 99 题也只扣到剩 1 根
+    const manyWrong = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 }, 99);
+    expect(manyWrong.count).toBe(1);
+    expect(manyWrong.wrongPenalty).toBe(7);
+  });
+
+  it('第 1 级本来只有 1 根，再怎么错也保留 1 根', () => {
+    const reward = calculateCarrotReward(1, 60_000, 5, { next: () => 0 }, 5);
+    expect(reward.baseCount).toBe(1);
+    expect(reward.count).toBe(1);
+    expect(reward.wrongPenalty).toBe(0);
+  });
+
+  it('金币每错一题扣 2 枚，扣减不超过本关答题所得', () => {
+    const record = createEmptyRecord();
+    const fiveClean = Array.from({ length: 5 }, () => makeAttempt(true));
+    // 全对：5 题 15 + 首通 5，无惩罚
+    const clean = summarizeLevel(record, 4, 1, fiveClean, 'p-clean', 0, 5, { next: () => 0 }, undefined, undefined, 0, 0);
+    expect(clean.coinPenalty).toBe(0);
+    expect(clean.coinsEarned).toBe(20);
+    // 错 2 题（用 skipped 标记，这两题不发金币），再扣 4
+    const attempts = [
+      makeAttempt(true), makeAttempt(true), makeAttempt(true),
+      { ...makeAttempt(false, 2), skipped: true },
+      { ...makeAttempt(false, 2), skipped: true },
+    ];
+    const punished = summarizeLevel(record, 4, 1, attempts, 'p-bad', 0, 5, { next: () => 0 }, undefined, undefined, 2, 2);
+    expect(punished.coinPenalty).toBe(2 * COIN_PENALTY_PER_WRONG);
+    // 3 题答对 9 + 首通 5 - 惩罚 4
+    expect(punished.coinsEarned).toBe(10);
+    expect(punished.wrongSkipped).toBe(2);
+    expect(punished.wrongAnswered).toBe(2);
+  });
+
+  it('第一次答错就扣金币，改正答对后错题只计一次', () => {
+    const record = createEmptyRecord();
+    // 一题错一次后改正答对（不跳过），其余四题全对：答错过的题数 1，跳题数 0
+    const attempts = [
+      { ...makeAttempt(false, 1) },
+      makeAttempt(true), makeAttempt(true), makeAttempt(true), makeAttempt(true),
+    ];
+    const summary = summarizeLevel(record, 4, 1, attempts, 'p-once', 0, 5, { next: () => 0 }, undefined, undefined, 0, 1);
+    // 惩罚基数取答错过的题数 1，而不是跳题数 0
+    expect(summary.wrongSkipped).toBe(0);
+    expect(summary.wrongAnswered).toBe(1);
+    expect(summary.coinPenalty).toBe(COIN_PENALTY_PER_WRONG);
+    expect(summary.carrots.wrongPenalty).toBe(CARROT_PENALTY_PER_WRONG);
+    // 5 题都拿到金币 15 + 首通 5 - 惩罚 2
+    expect(summary.coinsEarned).toBe(18);
+  });
+
+  it('全错跳过时金币最低不会到负数', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => ({ ...makeAttempt(false, 2), skipped: true }));
+    const summary = summarizeLevel(record, 4, 1, attempts, 'p-zero', 0, 5, { next: () => 0 }, undefined, undefined, 5, 5);
+    expect(summary.coinPenalty).toBe(0);
+    expect(summary.coinsEarned).toBe(5);
+    expect(summary.carrots.count).toBeGreaterThanOrEqual(1);
+  });
+
+  it('惩罚写入快照并参与幂等结算', () => {
+    const record = createEmptyRecord();
+    const attempts = [
+      makeAttempt(true), makeAttempt(true), makeAttempt(true), makeAttempt(true),
+      { ...makeAttempt(false, 2), skipped: true },
+    ];
+    const summary = summarizeLevel(record, 4, 1, attempts, 'p-snap', 0, 5, { next: () => 0 }, undefined, undefined, 1, 1);
+    expect(summary.snapshot.wrongPenalty).toBe(summary.carrots.wrongPenalty);
+    expect(summary.snapshot.coinPenalty).toBe(summary.coinPenalty);
+    const before = record.totalCoins;
+    const first = applyLevelCompletion(record, 4, 1, summary, 0, 5);
+    const afterFirst = record.totalCoins;
+    applyLevelCompletion(record, 4, 1, summary, 0, 5);
+    expect(first.applied).toBe(true);
+    // 结算层只加首通 5 再扣惩罚 2 = 3（答题金币在游戏里实时发放，单测未模拟）；重复结算不再变化
+    expect(afterFirst).toBe(before + 3);
+    expect(record.totalCoins).toBe(afterFirst);
+  });
+});
+
+describe('New Styles 存档迁移', () => {
+  it('旧档缺少 unlockedStyles 时补空列表，当前购买款造型自动回填', () => {
+    const legacy = createEmptyRecord();
+    delete (legacy as Partial<typeof legacy>).unlockedStyles;
+    legacy.rabbitStyle = 'panda';
+    const loaded = migrateRecord(legacy as unknown as Record<string, unknown>);
+    expect(loaded.unlockedStyles).toEqual(['panda']);
+    expect(loaded.rabbitStyle).toBe('panda');
+  });
+
+  it('迁移时剔除基本款与非法造型，保留已购购买款', () => {
+    const legacy = createEmptyRecord();
+    legacy.unlockedStyles = ['snow', 'fox', 'not-a-style', 'fox', 'tiger'] as never;
+    const loaded = migrateRecord(legacy as unknown as Record<string, unknown>);
+    expect(loaded.unlockedStyles).toEqual(['fox', 'tiger']);
   });
 });

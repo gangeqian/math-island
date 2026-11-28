@@ -24,15 +24,64 @@ import {
   STREAK_THRESHOLDS,
   styleById,
   unlockAnimalOnLevel,
+  BASIC_STYLE_IDS,
+  isBasicStyle,
+  isStyleUnlocked,
+  buyStyle,
 } from '../../src/services/customization';
 
 const rng = () => new SeededRandom(20261127);
 
 describe('兔子造型', () => {
-  it('五款造型开局全部可选且名字正确', () => {
-    expect(RABBIT_STYLES).toHaveLength(5);
-    const names = RABBIT_STYLES.map((style) => style.name);
+  it('五款基本造型开局全解锁，六款小动物造型需购买', () => {
+    expect(RABBIT_STYLES).toHaveLength(11);
+    expect(BASIC_STYLE_IDS).toEqual(['snow', 'cream', 'tea', 'gray', 'milk']);
+    expect(RABBIT_STYLES.filter((style) => style.basic)).toHaveLength(5);
+    expect(RABBIT_STYLES.filter((style) => !style.basic)).toHaveLength(6);
+    const names = BASIC_STYLE_IDS.map((id) => styleById(id).name);
     expect(names).toEqual(['白雪垂耳', '奶油圆耳', '茶色长耳', '灰色小绒', '奶茶斑点']);
+  });
+
+  it('六款购买造型价格阶梯递增，金币与胡萝卜各自不同', () => {
+    const paid = RABBIT_STYLES.filter((style) => !style.basic);
+    const coins = paid.map((style) => style.priceCoins);
+    const carrots = paid.map((style) => style.priceCarrots);
+    expect(coins).toEqual([400, 750, 1250, 1750, 2500, 4000]);
+    expect(carrots).toEqual([80, 130, 220, 300, 440, 750]);
+    for (let i = 1; i < coins.length; i += 1) {
+      expect(coins[i]).toBeGreaterThan(coins[i - 1]);
+      expect(carrots[i]).toBeGreaterThan(carrots[i - 1]);
+    }
+  });
+
+  it('基本款恒可用，购买款买前锁定、买后解锁', () => {
+    const record = createEmptyRecord();
+    expect(isBasicStyle('snow')).toBe(true);
+    expect(isBasicStyle('panda')).toBe(false);
+    expect(isStyleUnlocked(record, 'snow')).toBe(true);
+    expect(isStyleUnlocked(record, 'panda')).toBe(false);
+    record.totalCoins = 1250;
+    expect(buyStyle(record, 'panda', 'coins').ok).toBe(true);
+    expect(record.totalCoins).toBe(0);
+    expect(isStyleUnlocked(record, 'panda')).toBe(true);
+  });
+
+  it('金币不够或重复购买都不会再扣款', () => {
+    const record = createEmptyRecord();
+    record.totalCarrots = 79;
+    expect(buyStyle(record, 'bear', 'carrots').ok).toBe(false);
+    expect(record.totalCarrots).toBe(79);
+    record.totalCarrots = 80;
+    expect(buyStyle(record, 'bear', 'carrots').ok).toBe(true);
+    expect(record.totalCarrots).toBe(0);
+    expect(buyStyle(record, 'bear', 'carrots').ok).toBe(false);
+    expect(record.totalCarrots).toBe(0);
+  });
+
+  it('基本款无需购买，付不起时返回失败', () => {
+    const record = createEmptyRecord();
+    expect(buyStyle(record, 'snow', 'coins').ok).toBe(false);
+    expect(buyStyle(record, 'snow', 'carrots').ok).toBe(false);
   });
 
   it('默认 snow 造型与旧调用兼容', () => {
@@ -82,12 +131,12 @@ describe('水果与聪明值', () => {
     }
   });
 
-  it('六种水果各有自己的价格，最低 500 金币起步', () => {
-    expect(MIN_FRUIT_PRICE).toBe(500);
+  it('六种水果各有自己的价格，最低 250 金币起步', () => {
+    expect(MIN_FRUIT_PRICE).toBe(250);
     const prices = FRUITS.map((fruit) => fruitPrice(fruit.id));
     expect(new Set(prices).size).toBe(FRUITS.length);
-    expect(Math.min(...prices)).toBe(500);
-    expect(fruitPrice('watermelon')).toBe(1000);
+    expect(Math.min(...prices)).toBe(250);
+    expect(fruitPrice('watermelon')).toBe(500);
   });
 
   it('金币不够时买不了水果，不扣钱不改图鉴', () => {
@@ -102,11 +151,11 @@ describe('水果与聪明值', () => {
 
   it('金币够时按对应价格扣款，点亮图鉴并把兔子染成水果色', () => {
     const record = createEmptyRecord();
-    record.totalCoins = 600;
+    record.totalCoins = 300;
     const result = buyAndEatFruit(record, 'apple', rng());
     expect(result.ok).toBe(true);
-    expect(result.price).toBe(500);
-    expect(record.totalCoins).toBe(100);
+    expect(result.price).toBe(250);
+    expect(record.totalCoins).toBe(50);
     expect(record.fruitCollection.apple).toBe(1);
     expect(record.eatenFruitCount).toBe(1);
     expect(record.rabbitTint).toBe('apple');

@@ -7,11 +7,11 @@ import type {
   RewardSnapshot,
 } from '../core/types';
 import { ALL_KNOWLEDGE_POINTS } from '../math/statistics';
-import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES } from './customization';
+import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES, isBasicStyle } from './customization';
 
 const STORAGE_KEY = 'number-adventure-save';
-/** V1.6 存档版本。V1.5 及以前无河边队列与水果染色字段，迁移时补安全默认值。 */
-export const SAVE_VERSION = 6;
+/** V1.8 存档版本。新增已解锁造型列表与答错惩罚，旧档缺字段时补安全默认值。 */
+export const SAVE_VERSION = 7;
 
 export function createEmptyRecord(): LearningRecord {
   const knowledgeStats = {} as LearningRecord['knowledgeStats'];
@@ -24,6 +24,7 @@ export function createEmptyRecord(): LearningRecord {
     totalCarrots: 0,
     openedChests: 0,
     rabbitStyle: 'snow',
+    unlockedStyles: [],
     outfit: {},
     ownedAccessories: [],
     unlockedAnimals: [],
@@ -72,6 +73,24 @@ function safeStyle(value: unknown): RabbitStyle {
   return typeof value === 'string' && RABBIT_STYLES.some((style) => style.id === value)
     ? value as RabbitStyle
     : 'snow';
+}
+
+/**
+ * 已解锁造型只保留合法的非基本款；基本款恒可用无需入库。
+ * 当前正在使用的造型若指向购买款，即使解锁列表缺失也要补齐，避免出现看得见用不了的状态。
+ */
+function safeUnlockedStyles(value: unknown, currentStyle: RabbitStyle): RabbitStyle[] {
+  const list: RabbitStyle[] = [];
+  if (Array.isArray(value)) {
+    for (const id of value) {
+      if (typeof id !== 'string') continue;
+      if (!RABBIT_STYLES.some((style) => style.id === id)) continue;
+      if (isBasicStyle(id as RabbitStyle)) continue;
+      if (!list.includes(id as RabbitStyle)) list.push(id as RabbitStyle);
+    }
+  }
+  if (!isBasicStyle(currentStyle) && !list.includes(currentStyle)) list.push(currentStyle);
+  return list;
 }
 
 function safeAnimals(value: unknown): AnimalId[] {
@@ -139,6 +158,7 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
     // V1.2 及以后才有宝箱概念；旧版本没有字段时保持 0，不按历史胡萝卜补发
     openedChests: hasChestData ? Math.max(0, Math.floor(safeNumber(parsed.openedChests))) : 0,
     rabbitStyle: safeStyle(parsed.rabbitStyle),
+    unlockedStyles: safeUnlockedStyles(parsed.unlockedStyles, safeStyle(parsed.rabbitStyle)),
     outfit: hasChestData && isPlainObject(parsed.outfit) ? (parsed.outfit as LearningRecord['outfit']) : {},
     ownedAccessories: hasChestData && Array.isArray(parsed.ownedAccessories)
       ? (parsed.ownedAccessories as LearningRecord['ownedAccessories'])

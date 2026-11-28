@@ -37,6 +37,9 @@ export function renderResultPanel(
   streakTarget = 10,
   timeoutCount = 0,
   coinsLostToTimeout = 0,
+  wrongAnswered = 0,
+  coinPenalty = 0,
+  carrotPenalty = 0,
 ): HTMLElement {
   const section = document.createElement('section');
   const worn = Object.values(outfit).filter(Boolean);
@@ -82,6 +85,7 @@ export function renderResultPanel(
         </div>
         <div class="carrot-reward-guide">${encourage}</div>
         ${timeoutCount > 0 ? `<div class="timeout-note">有 ${timeoutCount} 题时间到啦，少拿了 ${coinsLostToTimeout} 枚金币，下次再快一点点</div>` : ''}
+        ${wrongAnswered > 0 ? `<div class="wrong-penalty-note">有 ${wrongAnswered} 题答错了，少拿 ${coinPenalty} 枚金币和 ${carrotPenalty} 根胡萝卜。下次认真想一想，奖励就更多啦</div>` : ''}
       </div>
       ${newAnimal ? `<div class="new-friend-banner">
         <span class="new-friend-art">${animalSvg(newAnimal, 'star')}</span>
