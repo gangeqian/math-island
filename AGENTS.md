@@ -1,5 +1,11 @@
 # 数字探险岛 - 项目协作说明
 
+## 项目命名与仓库
+- 中文名数字探险岛，代码仓库名 math-island。数字过河是岛上第一个子游戏，后续子游戏围绕数学基本应用展开。
+- 默认 GitHub 仓库：https://github.com/gangeqian/math-island （main 分支）。用户说上传或保存到仓库时，默认指这个地址。
+- 沙箱内 git over HTTPS 会被代理拦截（401），改用 GitHub REST API（Git Data API：blob → tree → commit → ref）提交，令牌从 gh 已登录态读取，不要写死在脚本或文件里。
+- 上传时排除 *.zip、.env.local、node_modules 与已从工作区删除的 stale 文件；dist 按历史惯例保留。
+
 ## 项目定位
 面向 6 至 8 岁儿童的 20 以内加减法网页数学游戏《数字探险岛 - 数字过河》。
 无后端、无账号、无第三方追踪，纯前端离线可运行。
