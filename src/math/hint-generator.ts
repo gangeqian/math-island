@@ -1,12 +1,14 @@
-import type { QuestionHint } from '../core/types';
+import type { Operator, QuestionHint } from '../core/types';
 
 interface HintInput {
   operandA: number;
   operandB: number;
-  operator: '+' | '-';
+  operator: Operator;
   operandC?: number;
-  operator2?: '+' | '-';
+  operator2?: Operator;
   intermediate?: number;
+  firstStepExpression?: string;
+  secondStepExpression?: string;
   answer: number;
   knowledgePoint: string;
 }
@@ -19,11 +21,80 @@ export function generateHint(input: HintInput): QuestionHint {
     operandC: c,
     operator2,
     intermediate,
+    firstStepExpression,
+    secondStepExpression,
     answer,
     knowledgePoint,
   } = input;
 
-  if (knowledgePoint === 'chain10' || knowledgePoint === 'chain20') {
+  // 进阶两步题：乘法加减、乘除混合、四则混合，按真实计算顺序展示两步
+  if (
+    knowledgePoint === 'mulAddSub100' || knowledgePoint === 'mulDiv' || knowledgePoint === 'mix200'
+  ) {
+    const mid = intermediate ?? 0;
+    const first = firstStepExpression ?? `${a} ${operator} ${b}`;
+    const second = secondStepExpression ?? `${mid} ${operator2 ?? '+'} ${c ?? 1}`;
+    return {
+      title: '先算乘除小帮手',
+      steps: [
+        `先算乘除：${first} = ${mid}`,
+        `再算第二步：${second} = ${answer}`,
+      ],
+      visual: {
+        type: 'chain',
+        chain: {
+          steps: [
+            { expression: first, result: mid },
+            { expression: second, result: answer },
+          ],
+        },
+      },
+    };
+  }
+
+  // 纯乘法：用「几个几相加」帮助理解
+  if (knowledgePoint === 'mul6' || knowledgePoint === 'mul10') {
+    return {
+      title: '乘法小帮手',
+      steps: [
+        `${a} × ${b} 就是 ${b} 个 ${a} 相加`,
+        `一共有 ${answer}`,
+      ],
+      visual: {
+        type: 'decompose',
+        parts: [
+          { value: a, label: '每份的数量' },
+          { value: b, label: '有这样的几份' },
+          { value: answer, label: '合起来一共' },
+        ],
+      },
+    };
+  }
+
+  // 整除：用乘法口诀反推
+  if (knowledgePoint === 'div100') {
+    return {
+      title: '除法小帮手',
+      steps: [
+        `${a} ÷ ${b} 就是想：${b} 乘几等于 ${a}`,
+        `因为 ${b} × ${answer} = ${a}，所以商是 ${answer}`,
+      ],
+      visual: {
+        type: 'decompose',
+        parts: [
+          { value: a, label: '要分的总数' },
+          { value: b, label: '平均分成几份' },
+          { value: answer, label: '每份的数量' },
+        ],
+      },
+    };
+  }
+
+  // 三数连加减：10/20/40/100 以内，复用一步一算的链条展示
+  if (
+    knowledgePoint === 'chain10' || knowledgePoint === 'chain20'
+    || knowledgePoint === 'chain40' || knowledgePoint === 'chain100'
+  ) {
     const mid = intermediate ?? (operator === '+' ? a + b : a - b);
     const third = c ?? 1;
     const secondOperator = operator2 ?? '+';

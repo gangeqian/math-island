@@ -22,6 +22,14 @@ export const ALL_KNOWLEDGE_POINTS: KnowledgePoint[] = [
   'sub20Borrow',
   'chain10',
   'chain20',
+  'add30', 'sub30',
+  'add50', 'sub50',
+  'add100', 'sub100',
+  'chain40', 'chain100',
+  'mul6', 'mul10',
+  'mulAddSub100',
+  'div100', 'mulDiv',
+  'mix200',
 ];
 
 export function summarizeKnowledge(attempts: QuestionAttempt[]): KnowledgeStat[] {

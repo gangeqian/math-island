@@ -1,6 +1,9 @@
-export type DifficultyLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export type DifficultyLevel =
+  | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
+  | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
 
-export type Operator = '+' | '-';
+/** 加减乘除四种运算符，低难度只用加减，高难度逐步引入乘除 */
+export type Operator = '+' | '-' | '×' | '÷';
 
 /** 小兔子造型：前五款是免费基本款，后八款是需用金币或胡萝卜购买的小动物造型 */
 export type RabbitStyle =
@@ -77,7 +80,19 @@ export type KnowledgePoint =
   | 'add20Carry'
   | 'sub20Borrow'
   | 'chain10'
-  | 'chain20';
+  | 'chain20'
+  // 以下为进阶关卡知识点
+  | 'add30' | 'sub30'          // 30 以内两数加减
+  | 'add50' | 'sub50'          // 50 以内两数加减
+  | 'add100' | 'sub100'        // 100 以内两数加减
+  | 'chain40'                   // 40 以内三数连加减
+  | 'chain100'                  // 100 以内三数连加减
+  | 'mul6'                      // 6 以内两数乘法
+  | 'mul10'                     // 10 以内两数乘法
+  | 'mulAddSub100'              // 10 以内乘法结果加减一个 100 以内数
+  | 'div100'                    // 100 以内整除
+  | 'mulDiv'                    // 10 以内两数乘积再整除某数
+  | 'mix200';                   // 200 以内三数加减乘除混合（先乘除后加减）
 
 export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';
 

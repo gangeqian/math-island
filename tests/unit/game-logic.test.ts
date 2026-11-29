@@ -15,6 +15,7 @@ import {
   CARROT_PENALTY_PER_WRONG,
 } from '../../src/services/rewards';
 import { SeededRandom } from '../../src/math/random';
+import { effortTierFor } from '../../src/math/difficulty';
 import { buyStyle } from '../../src/services/customization';
 import { clearRecord, createEmptyRecord, loadRecord, migrateRecord, saveRecord, SAVE_VERSION } from '../../src/services/storage';
 import {
@@ -154,37 +155,70 @@ describe('金币与星星奖励', () => {
 });
 
 describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
-  it('矩阵配置合法：区间 1～10、有序，跨难度与跨速度期望不下降', () => {
+  it('矩阵配置合法：区间 1～15、有序，跨认知档位与跨速度期望不下降', () => {
     expect(validateRewardMatrix()).toBe(true);
-    expect(REWARD_ALGORITHM_VERSION).toBe(5);
+    expect(REWARD_ALGORITHM_VERSION).toBe(7);
   });
 
-  it('速度档阈值按难度分组', () => {
+  it('速度档阈值按认知难度档位分组', () => {
+    // 第 1 关是认知档 1，阈值 2.5/5
     expect(speedTierFor(1, 2.4)).toBe('fast');
     expect(speedTierFor(1, 2.5)).toBe('normal');
     expect(speedTierFor(1, 5)).toBe('relaxed');
-    expect(speedTierFor(5, 3.4)).toBe('fast');
-    expect(speedTierFor(5, 3.5)).toBe('normal');
-    expect(speedTierFor(5, 7)).toBe('relaxed');
-    expect(speedTierFor(8, 4.9)).toBe('fast');
-    expect(speedTierFor(8, 5)).toBe('normal');
-    expect(speedTierFor(8, 10)).toBe('relaxed');
+    // 第 9 关是认知档 4，阈值 3.5/7
+    expect(speedTierFor(9, 3.4)).toBe('fast');
+    expect(speedTierFor(9, 3.5)).toBe('normal');
+    expect(speedTierFor(9, 7)).toBe('relaxed');
+    // 第 5 关是认知档 5，阈值 5/10
+    expect(speedTierFor(5, 4.9)).toBe('fast');
+    expect(speedTierFor(5, 5)).toBe('normal');
+    expect(speedTierFor(5, 10)).toBe('relaxed');
+    // 第 19 关是认知档 8，阈值 9/16
+    expect(speedTierFor(19, 8.9)).toBe('fast');
+    expect(speedTierFor(19, 9)).toBe('normal');
+    expect(speedTierFor(19, 16)).toBe('relaxed');
   });
 
-  it('覆盖 8 难度 × 3 速度档的全部 24 个区间，结果落在矩阵内', () => {
-    const levels: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
-    const secondsByLevel: Record<number, [number, number, number]> = {
-      1: [1, 3, 8], 2: [1, 3, 8], 3: [2, 4, 9], 4: [2, 4, 9],
-      5: [2, 4, 9], 6: [2, 4, 9], 7: [3, 6, 12], 8: [3, 6, 12],
-    };
+  it('奖励按认知档位标定：乘法口诀关降档，多步难题保持高档，最高 15 根', () => {
+    // 10 以内乘法（第 15 关，认知档 3）奖励远低于 100 以内除法（第 17 关，认知档 7）
+    const mul10 = REWARD_MATRIX[15];
+    const div100 = REWARD_MATRIX[17];
+    for (const tier of ['relaxed', 'normal', 'fast'] as const) {
+      expect(mul10[tier].max).toBeLessThan(div100[tier].min);
+      expect(mul10[tier].max).toBeLessThanOrEqual(5);
+      expect(div100[tier].max).toBeLessThanOrEqual(15);
+    }
+    // 6 以内乘法（第 14 关，认知档 2）是奖励最低的一批关卡之一
+    expect(REWARD_MATRIX[14].fast.max).toBeLessThanOrEqual(3);
+    // 同认知档位的关卡奖励必须一致，不随关卡编号递增
+    expect(effortTierFor(15)).toBe(effortTierFor(3));
+    expect(REWARD_MATRIX[15]).toEqual(REWARD_MATRIX[3]);
+    // 四则混合（第 19 关，认知档 8）快速档仍是最高 15 根
+    const rng = new SeededRandom(999);
+    const reward = calculateCarrotReward(19, 0, 5, rng);
+    expect(reward.count).toBeGreaterThanOrEqual(14);
+    expect(reward.count).toBeLessThanOrEqual(15);
+  });
+
+  it('覆盖 8 个认知档位 × 3 速度档的全部 24 个区间，结果落在矩阵内', () => {
+    // 每个认知档位取一个代表关卡，秒数按该档位阈值分组（2.5/5、3.5/7、5/10、9/16）
+    const representatives: { level: DifficultyLevel; seconds: [number, number, number] }[] = [
+      { level: 1, seconds: [1, 3, 8] },   // 档 1
+      { level: 2, seconds: [1, 3, 8] },   // 档 2
+      { level: 3, seconds: [2, 4, 9] },   // 档 3
+      { level: 4, seconds: [2, 4, 9] },   // 档 4
+      { level: 5, seconds: [3, 6, 13] },  // 档 5
+      { level: 6, seconds: [3, 6, 13] },  // 档 6
+      { level: 13, seconds: [6, 12, 20] }, // 档 7
+      { level: 19, seconds: [6, 12, 20] }, // 档 8
+    ];
     const tiers = ['fast', 'normal', 'relaxed'] as const;
-    for (const level of levels) {
+    for (const { level, seconds } of representatives) {
       for (let i = 0; i < 3; i += 1) {
-        const seconds = secondsByLevel[level][i];
         const expected = REWARD_MATRIX[level][tiers[i]];
         const rng = new SeededRandom(level * 10 + i);
         for (let k = 0; k < 50; k += 1) {
-          const reward = calculateCarrotReward(level, seconds * 1000 * 5, 5, rng);
+          const reward = calculateCarrotReward(level, seconds[i] * 1000 * 5, 5, rng);
           expect(reward.speedTier).toBe(tiers[i]);
           expect(reward.count).toBeGreaterThanOrEqual(expected.min);
           expect(reward.count).toBeLessThanOrEqual(expected.max);
@@ -193,30 +227,35 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
     }
   });
 
-  it('同有效时间下更高难度区间不降低，同难度速度越快区间不降低', () => {
-    for (let level = 2; level <= 8; level += 1) {
-      const prev = REWARD_MATRIX[(level - 1) as DifficultyLevel];
-      const curr = REWARD_MATRIX[level as DifficultyLevel];
-      for (const tier of ['relaxed', 'normal', 'fast'] as const) {
-        expect(curr[tier].min).toBeGreaterThanOrEqual(prev[tier].min);
-        expect(curr[tier].max).toBeGreaterThanOrEqual(prev[tier].max);
-      }
-    }
-    for (let level = 1; level <= 8; level += 1) {
+  it('认知档位越高区间不降低，同一关卡速度越快区间不降低', () => {
+    // 档位内部：从容 ≤ 普通 ≤ 快速
+    for (let level = 1; level <= 19; level += 1) {
       const m = REWARD_MATRIX[level as DifficultyLevel];
       expect(m.normal.min).toBeGreaterThanOrEqual(m.relaxed.min);
       expect(m.fast.min).toBeGreaterThanOrEqual(m.normal.min);
       expect(m.normal.max).toBeGreaterThanOrEqual(m.relaxed.max);
       expect(m.fast.max).toBeGreaterThanOrEqual(m.normal.max);
     }
+    // 相邻认知档位之间：低档各速度区间不低于更高档
+    const tierRepresentatives: Record<number, DifficultyLevel> = {
+      1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 13, 8: 19,
+    };
+    for (let tier = 2; tier <= 8; tier += 1) {
+      const prev = REWARD_MATRIX[tierRepresentatives[tier - 1]];
+      const curr = REWARD_MATRIX[tierRepresentatives[tier]];
+      for (const speed of ['relaxed', 'normal', 'fast'] as const) {
+        expect(curr[speed].min).toBeGreaterThanOrEqual(prev[speed].min);
+        expect(curr[speed].max).toBeGreaterThanOrEqual(prev[speed].max);
+      }
+    }
   });
 
-  it('Level 1 上限 2、Level 8 从容下限 7、全局上限 10', () => {
+  it('认知档 1 上限 2、档 8 从容下限 10、全局上限 15', () => {
     expect(REWARD_MATRIX[1].fast.max).toBe(2);
-    expect(REWARD_MATRIX[8].relaxed.min).toBe(7);
-    for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as DifficultyLevel[]) {
+    expect(REWARD_MATRIX[19].relaxed.min).toBe(10);
+    for (let level = 1; level <= 19; level += 1) {
       for (const tier of ['relaxed', 'normal', 'fast'] as const) {
-        expect(REWARD_MATRIX[level][tier].max).toBeLessThanOrEqual(10);
+        expect(REWARD_MATRIX[level as DifficultyLevel][tier].max).toBeLessThanOrEqual(15);
       }
     }
   });
@@ -236,14 +275,14 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
     expect(max.count).toBe(max.range.max);
   });
 
-  it('所有奖励都是 1～10 的整数，准确率不参与限档', () => {
+  it('所有奖励都是 1～15 的整数，准确率不参与限档', () => {
     const rng = new SeededRandom(99);
     for (let i = 0; i < 500; i += 1) {
-      const level = ((i % 8) + 1) as DifficultyLevel;
+      const level = ((i % 19) + 1) as DifficultyLevel;
       const count = calculateCarrotReward(level, (i % 30) * 1000, 5, rng).count;
       expect(Number.isInteger(count)).toBe(true);
       expect(count).toBeGreaterThanOrEqual(1);
-      expect(count).toBeLessThanOrEqual(10);
+      expect(count).toBeLessThanOrEqual(15);
     }
   });
 });
@@ -272,7 +311,9 @@ describe('结算幂等与存档记录', () => {
     expect(snapshot.algorithmVersion).toBe(REWARD_ALGORITHM_VERSION);
     expect(snapshot.level).toBe(6);
     expect(snapshot.rewardSeconds).toBe(4);
-    expect(snapshot.rangeMin).toBe(REWARD_MATRIX[6].normal.min);
+    // 第 6 关为认知档 6，阈值 5/10，4 秒/题落在快速档
+    expect(snapshot.speedTier).toBe('fast');
+    expect(snapshot.rangeMin).toBe(REWARD_MATRIX[6].fast.min);
     expect(snapshot.carrots).toBe(summary.carrots.count);
   });
 
@@ -417,7 +458,7 @@ describe('饰品选择与穿戴', () => {
 describe('本地存档与迁移', () => {
   it('新存档版本号为 V1.8', () => {
     expect(createEmptyRecord().version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(10);
+    expect(SAVE_VERSION).toBe(11);
   });
 
   it('倒计时默认关闭，开启状态可被存档持久化', () => {
@@ -484,7 +525,7 @@ describe('本地存档与迁移', () => {
     }];
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(10);
+    expect(loaded.version).toBe(11);
     expect(loaded.totalCarrots).toBe(250);
     expect(loaded.openedChests).toBe(2);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
@@ -513,7 +554,7 @@ describe('本地存档与迁移', () => {
     delete (legacy as Partial<typeof legacy>).eatenFruitCount;
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(10);
+    expect(loaded.version).toBe(11);
     expect(loaded.totalCoins).toBe(320);
     expect(loaded.totalCarrots).toBe(180);
     expect(loaded.rabbitStyle).toBe('snow');
@@ -525,17 +566,17 @@ describe('本地存档与迁移', () => {
 
 describe('答错惩罚（温和档）', () => {
   it('胡萝卜每错一题扣一根，但至少保留一根', () => {
-    // 固定随机数取区间上限，第 8 级从容档为 8 根
+    // 固定随机数取区间上限，第 8 关为认知档 6，60 秒 / 5 题 = 12 秒/题落在从容档，上限 7 根
     const clean = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 });
-    expect(clean.baseCount).toBe(8);
+    expect(clean.baseCount).toBe(7);
     expect(clean.wrongPenalty).toBe(0);
     const twoWrong = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 }, 2);
-    expect(twoWrong.count).toBe(6);
+    expect(twoWrong.count).toBe(5);
     expect(twoWrong.wrongPenalty).toBe(2 * CARROT_PENALTY_PER_WRONG);
     // 错 99 题也只扣到剩 1 根
     const manyWrong = calculateCarrotReward(8, 60_000, 5, { next: () => 0.999999 }, 99);
     expect(manyWrong.count).toBe(1);
-    expect(manyWrong.wrongPenalty).toBe(7);
+    expect(manyWrong.wrongPenalty).toBe(6);
   });
 
   it('第 1 级本来只有 1 根，再怎么错也保留 1 根', () => {

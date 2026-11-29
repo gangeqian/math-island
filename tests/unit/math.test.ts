@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { DifficultyLevel, Question } from '../../src/core/types';
-import { generateOptions } from '../../src/math/answer-generator';
+import { generateOptions, maxValueForDifficulty } from '../../src/math/answer-generator';
 import { DIFFICULTIES } from '../../src/math/difficulty';
 import { generateHint } from '../../src/math/hint-generator';
 import { generateQuestions, createQuestion } from '../../src/math/question-generator';
 import { SeededRandom } from '../../src/math/random';
 import { accuracyPercent, evaluateStars } from '../../src/math/statistics';
 
-const LEVELS: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
+const LEVELS: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+
+import { applyOperator, evaluateTwoSteps } from '../../src/math/evaluate';
+
+const CHAIN_POINTS = ['chain10', 'chain20', 'chain40', 'chain100'];
+const TWO_STEP_POINTS = ['mulAddSub100', 'mulDiv', 'mix200'];
 
 function checkLevelRule(question: Question): void {
   const {
@@ -18,32 +23,28 @@ function checkLevelRule(question: Question): void {
     operator2,
     answer,
     knowledgePoint,
+    intermediate,
   } = question;
   expect(a).toBeGreaterThanOrEqual(1);
   expect(b).toBeGreaterThanOrEqual(1);
-  expect(a).toBeLessThanOrEqual(20);
-  expect(b).toBeLessThanOrEqual(20);
   expect(answer).toBeGreaterThanOrEqual(1);
-  expect(answer).toBeLessThanOrEqual(20);
 
-  const isChain = knowledgePoint === 'chain10' || knowledgePoint === 'chain20';
-  if (isChain) {
-    expect(c).toBeGreaterThanOrEqual(1);
-    expect(c!).toBeLessThanOrEqual(20);
+  // 三数题：连加减或两步混合，按优先级求值
+  if (c !== undefined && operator2) {
     expect(operator2).toBeDefined();
-    const mid = operator === '+' ? a + b : a - b;
-    const expected = operator2 === '+' ? mid + c! : mid - c!;
-    expect(mid).toBeGreaterThanOrEqual(1);
-    expect(answer).toBe(expected);
-    const max = knowledgePoint === 'chain10' ? 10 : 20;
-    expect(Math.max(a, b, c!, mid, answer)).toBeLessThanOrEqual(max);
+    const ev = evaluateTwoSteps(a, operator, b, operator2, c);
+    expect(answer).toBe(ev.answer);
+    expect(intermediate).toBe(ev.firstResult);
     expect(question.expression).toBe(`${a} ${operator} ${b} ${operator2} ${c}`);
-    expect(question.hint.visual.type).toBe('chain');
-    expect(question.hint.visual.chain?.steps).toHaveLength(2);
+    if (CHAIN_POINTS.includes(knowledgePoint) || TWO_STEP_POINTS.includes(knowledgePoint)) {
+      expect(question.hint.visual.type).toBe('chain');
+      expect(question.hint.visual.chain?.steps).toHaveLength(2);
+    }
     return;
   }
 
-  expect(answer).toBe(operator === '+' ? a + b : a - b);
+  // 两数题：按运算符求值
+  expect(answer).toBe(applyOperator(a, operator, b));
 
   if (knowledgePoint === 'add10' || knowledgePoint === 'sub10') {
     expect(a).toBeLessThanOrEqual(10);
@@ -68,6 +69,21 @@ function checkLevelRule(question: Question): void {
     expect(a).toBeGreaterThan(b);
     expect(a % 10).toBeLessThan(b % 10);
   }
+  if (knowledgePoint === 'mul6') {
+    expect(operator).toBe('×');
+    expect(a).toBeLessThanOrEqual(6);
+    expect(b).toBeLessThanOrEqual(6);
+  }
+  if (knowledgePoint === 'mul10') {
+    expect(operator).toBe('×');
+    expect(a).toBeLessThanOrEqual(9);
+    expect(b).toBeLessThanOrEqual(9);
+  }
+  if (knowledgePoint === 'div100') {
+    expect(operator).toBe('÷');
+    expect(a).toBeLessThanOrEqual(100);
+    expect(a % b).toBe(0);
+  }
 }
 
 describe('数学引擎 - 出题规则', () => {
@@ -87,7 +103,8 @@ describe('数学引擎 - 出题规则', () => {
         expect(new Set(question.options).size).toBe(4);
         expect(question.options.filter((value) => value === question.answer)).toHaveLength(1);
         expect(Math.min(...question.options)).toBeGreaterThanOrEqual(1);
-        expect(Math.max(...question.options)).toBeLessThanOrEqual(20);
+        // 干扰项上限是 maxValue 与答案的较大者，再最多偏移 6
+        expect(Math.max(...question.options)).toBeLessThanOrEqual(Math.max(20, maxValueForDifficulty(level), question.answer) + 6);
         expect(question.hint.steps.length).toBeGreaterThanOrEqual(2);
         positions[question.options.indexOf(question.answer)] += 1;
         keys.add(question.expression);
@@ -115,11 +132,13 @@ describe('数学引擎 - 出题规则', () => {
     for (const level of LEVELS) {
       for (let i = 0; i < 1000; i += 1) {
         const question = createQuestion(level, rng);
-        if (question.operator === '-') {
+        // 纯两数减法题：被减数必须大于减数
+        if (question.operator === '-' && question.operandC === undefined) {
           expect(question.answer).toBeGreaterThanOrEqual(1);
           expect(question.operandA).toBeGreaterThan(question.operandB);
         }
-        if (question.operator2 === '-') {
+        // 连加减题第二步是减法时，中间结果必须大于第三个操作数
+        if (question.operator2 === '-' && (question.knowledgePoint === 'chain10' || question.knowledgePoint === 'chain20' || question.knowledgePoint === 'chain40' || question.knowledgePoint === 'chain100')) {
           expect(question.intermediate!).toBeGreaterThan(question.operandC!);
         }
       }
@@ -179,7 +198,7 @@ describe('数学引擎 - 出题规则', () => {
   });
 
   it('不同难度的配置完整', () => {
-    expect(DIFFICULTIES).toHaveLength(8);
+    expect(DIFFICULTIES).toHaveLength(19);
     for (const difficulty of DIFFICULTIES) {
       expect(difficulty.name.length).toBeGreaterThan(0);
       expect(difficulty.example.length).toBeGreaterThan(0);
@@ -287,5 +306,170 @@ describe('统计与评级', () => {
     expect(evaluateStars(9, 10)).toBe(3);
     expect(evaluateStars(7, 10)).toBe(2);
     expect(evaluateStars(6, 10)).toBe(1);
+  });
+});
+
+describe('通用四则求值', () => {
+  it('两数四则运算正确', () => {
+    expect(applyOperator(7, '+', 5)).toBe(12);
+    expect(applyOperator(7, '-', 5)).toBe(2);
+    expect(applyOperator(7, '×', 5)).toBe(35);
+    expect(applyOperator(24, '÷', 6)).toBe(4);
+  });
+
+  it('三数按先乘除后加减求值', () => {
+    // 3 + 4 × 5 = 23，先算乘法
+    const a = evaluateTwoSteps(3, '+', 4, '×', 5);
+    expect(a.firstExpression).toBe('4 × 5');
+    expect(a.firstResult).toBe(20);
+    expect(a.answer).toBe(23);
+    // 8 × 6 - 12 = 36，从左到右先算乘法
+    const b = evaluateTwoSteps(8, '×', 6, '-', 12);
+    expect(b.firstExpression).toBe('8 × 6');
+    expect(b.firstResult).toBe(48);
+    expect(b.answer).toBe(36);
+    // 20 - 12 ÷ 3 = 16，先算除法
+    const c = evaluateTwoSteps(20, '-', 12, '÷', 3);
+    expect(c.firstExpression).toBe('12 ÷ 3');
+    expect(c.firstResult).toBe(4);
+    expect(c.answer).toBe(16);
+    // 纯加减从左到右
+    const d = evaluateTwoSteps(10, '+', 5, '-', 3);
+    expect(d.firstExpression).toBe('10 + 5');
+    expect(d.answer).toBe(12);
+  });
+});
+
+describe('进阶关卡 9～19', () => {
+  const RANGES: Record<number, { maxOperand: number; maxAnswer: number }> = {
+    9: { maxOperand: 30, maxAnswer: 30 },
+    10: { maxOperand: 50, maxAnswer: 50 },
+    11: { maxOperand: 100, maxAnswer: 100 },
+  };
+
+  it('30/50/100 以内两数加减：范围正确、无 0', () => {
+    for (const level of [9, 10, 11]) {
+      const rng = new SeededRandom(level * 77 + 3);
+      for (let i = 0; i < 2000; i += 1) {
+        const q = createQuestion(level as DifficultyLevel, rng);
+        expect(q.operandA).toBeGreaterThanOrEqual(1);
+        expect(q.operandB).toBeGreaterThanOrEqual(1);
+        expect(q.answer).toBeGreaterThanOrEqual(1);
+        expect(Math.max(q.operandA, q.operandB, q.answer)).toBeLessThanOrEqual(RANGES[level].maxAnswer);
+      }
+    }
+  });
+
+  it('40/100 以内三数连加减：每步都在范围内且为正', () => {
+    for (const level of [12, 13] as const) {
+      const max = level === 12 ? 40 : 100;
+      const rng = new SeededRandom(level * 88 + 5);
+      for (let i = 0; i < 2000; i += 1) {
+        const q = createQuestion(level, rng);
+        expect(q.operandC).toBeGreaterThanOrEqual(1);
+        expect(q.intermediate!).toBeGreaterThanOrEqual(1);
+        expect(q.answer).toBeGreaterThanOrEqual(1);
+        expect(Math.max(q.operandA, q.operandB, q.operandC!, q.intermediate!, q.answer)).toBeLessThanOrEqual(max);
+      }
+    }
+  });
+
+  it('6 以内、10 以内乘法：乘数与积都在范围', () => {
+    const rng = new SeededRandom(20261129);
+    for (let i = 0; i < 2000; i += 1) {
+      const q6 = createQuestion(14, rng);
+      expect(q6.operator).toBe('×');
+      expect(q6.operandA).toBeLessThanOrEqual(6);
+      expect(q6.operandB).toBeLessThanOrEqual(6);
+      expect(q6.answer).toBe(q6.operandA * q6.operandB);
+      const q10 = createQuestion(15, rng);
+      expect(q10.operandA).toBeLessThanOrEqual(9);
+      expect(q10.operandB).toBeLessThanOrEqual(9);
+      expect(q10.answer).toBe(q10.operandA * q10.operandB);
+    }
+  });
+
+  it('100 以内除法：必定整除且被除数不超 100', () => {
+    const rng = new SeededRandom(4321);
+    for (let i = 0; i < 2000; i += 1) {
+      const q = createQuestion(17, rng);
+      expect(q.operator).toBe('÷');
+      expect(q.operandA).toBeLessThanOrEqual(100);
+      expect(q.operandA % q.operandB).toBe(0);
+      expect(q.answer).toBe(q.operandA / q.operandB);
+    }
+  });
+
+  it('乘法加减混合：先乘后加减，中间乘积正确', () => {
+    const rng = new SeededRandom(5555);
+    for (let i = 0; i < 2000; i += 1) {
+      const q = createQuestion(16, rng);
+      expect(q.operator).toBe('×');
+      expect(['+', '-']).toContain(q.operator2);
+      expect(q.intermediate).toBe(q.operandA * q.operandB);
+      const ev = evaluateTwoSteps(q.operandA, q.operator, q.operandB, q.operator2!, q.operandC!);
+      expect(q.answer).toBe(ev.answer);
+      expect(q.answer).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('乘除混合：先乘后整除，每步为正', () => {
+    const rng = new SeededRandom(6666);
+    for (let i = 0; i < 2000; i += 1) {
+      const q = createQuestion(18, rng);
+      expect(q.operator).toBe('×');
+      expect(q.operator2).toBe('÷');
+      expect(q.intermediate).toBe(q.operandA * q.operandB);
+      expect(q.intermediate! % q.operandC!).toBe(0);
+      expect(q.answer).toBe(q.intermediate! / q.operandC!);
+      expect(q.answer).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('四则混合：先乘除后加减，答案 1～200，全部为正整数', () => {
+    const rng = new SeededRandom(7777);
+    for (let i = 0; i < 3000; i += 1) {
+      const q = createQuestion(19, rng);
+      const ev = evaluateTwoSteps(q.operandA, q.operator, q.operandB, q.operator2!, q.operandC!);
+      expect(q.answer).toBe(ev.answer);
+      expect(Number.isInteger(q.answer)).toBe(true);
+      expect(q.answer).toBeGreaterThanOrEqual(1);
+      expect(q.answer).toBeLessThanOrEqual(200);
+      expect(q.intermediate).toBeGreaterThanOrEqual(1);
+      expect(q.operandC).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('进阶关卡不出现 0，且两级混合题提示为两步链条', () => {
+    for (const level of [16, 18, 19]) {
+      const rng = new SeededRandom(level * 999 + 1);
+      for (let i = 0; i < 1000; i += 1) {
+        const q = createQuestion(level as DifficultyLevel, rng);
+        const values = [q.operandA, q.operandB, q.answer, ...q.options, q.operandC!, q.intermediate!];
+        expect(values.every((v) => v >= 1), `等级 ${level} 出现 0`).toBe(true);
+        expect(q.hint.visual.type).toBe('chain');
+        expect(q.hint.visual.chain?.steps).toHaveLength(2);
+      }
+    }
+  });
+
+  it('四则混合提示的两步表达式与真实计算顺序一致', () => {
+    const rng = new SeededRandom(19 * 31 + 9);
+    // 找到一道「先算后两个数」的题（第一个是加减、第二个是乘除）
+    let checked = 0;
+    for (let i = 0; i < 5000 && checked < 50; i += 1) {
+      const q = createQuestion(19, rng);
+      const rightFirst = !['×', '÷'].includes(q.operator) && ['×', '÷'].includes(q.operator2!);
+      if (!rightFirst) continue;
+      checked += 1;
+      const steps = q.hint.visual.chain!.steps;
+      expect(steps[0].expression).toBe(`${q.operandB} ${q.operator2} ${q.operandC}`);
+      expect(steps[1].expression).toBe(`${q.operandA} ${q.operator} ${q.intermediate}`);
+      expect(steps[0].result).toBe(q.intermediate);
+      expect(steps[1].result).toBe(q.answer);
+      // 提示文字里的第二步也必须是正确表达式，不能是中间结果重复乘除
+      expect(q.hint.steps[1]).toContain(`${q.operandA} ${q.operator} ${q.intermediate}`);
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

@@ -4,13 +4,32 @@ import { mkdirSync } from 'node:fs';
 const SHOTS = 'docs/screenshots';
 
 function answerFor(text: string): number {
-  // 题面形如 "2 + 3 + 4 = ?"，按从左到右计算，兼容两数和三数
-  const tokens = text.split('=')[0].match(/\d+|[+\-]/g);
+  // 题面形如 "3 + 4 × 5 = ?"，与游戏一致按先乘除后加减计算
+  const tokens = text.split('=')[0].match(/\d+|[+\-×÷]/g);
   if (!tokens || tokens.length < 3) throw new Error(`无法解析题目: ${text}`);
-  let result = Number(tokens[0]);
+  const apply = (a: number, op: string, b: number): number => {
+    if (op === '+') return a + b;
+    if (op === '-') return a - b;
+    if (op === '×') return a * b;
+    return a / b;
+  };
+  const priority = (op: string): number => (op === '×' || op === '÷' ? 2 : 1);
+  // 先处理乘除，再处理加减
+  const numbers = [Number(tokens[0])];
+  const ops: string[] = [];
   for (let i = 1; i < tokens.length; i += 2) {
-    const next = Number(tokens[i + 1]);
-    result = tokens[i] === '+' ? result + next : result - next;
+    ops.push(tokens[i]);
+    numbers.push(Number(tokens[i + 1]));
+  }
+  while (ops.some((op) => priority(op) === 2)) {
+    const idx = ops.findIndex((op) => priority(op) === 2);
+    numbers[idx] = apply(numbers[idx], ops[idx], numbers[idx + 1]);
+    numbers.splice(idx + 1, 1);
+    ops.splice(idx, 1);
+  }
+  let result = numbers[0];
+  for (let i = 0; i < ops.length; i += 1) {
+    result = apply(result, ops[i], numbers[i + 1]);
   }
   return result;
 }
@@ -59,13 +78,13 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
   await expect(page.locator('.difficulty-tabs')).toBeVisible();
   await expect(page.locator('.stage-card')).toHaveCount(10);
-  await expect(page.locator('.difficulty-reward')).toHaveCount(8);
+  await expect(page.locator('.difficulty-reward')).toHaveCount(19);
   await expect(page.locator('.reward-pill')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02-levels.png`, fullPage: true });
 
@@ -127,7 +146,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
 
   await page.locator('[data-action="report"]').click();
   await expect(page.locator('.report-summary')).toBeVisible();
-  await expect(page.locator('.knowledge-row')).toHaveCount(8);
+  await expect(page.locator('.knowledge-row')).toHaveCount(22);
   await page.screenshot({ path: `${SHOTS}/06-report.png`, fullPage: true });
 
   expect(consoleErrors).toEqual([]);
@@ -169,7 +188,7 @@ test('三数连加减关卡的题面与分步提示正常', async ({ page }) => 
   await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 6, questionCount: 5 })));
   await page.reload();
   await page.locator('[data-action="start"]').click();
-  await expect(page.locator('.difficulty-tab')).toHaveCount(8);
+  await expect(page.locator('.difficulty-tab')).toHaveCount(19);
   await page.screenshot({ path: `${SHOTS}/02-levels.png`, fullPage: true });
 
   await page.locator('[data-level="8"]').click();
@@ -488,7 +507,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
@@ -889,7 +908,7 @@ test('存档码导出后可在清空的浏览器里导入还原', async ({ page 
     outfit: {}, ownedAccessories: [], rewardSnapshots: [],
   })));
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
 
   // 进入学习记录页导出存档码
   await page.locator('[data-action="report"]').click();
@@ -918,5 +937,39 @@ test('存档码导出后可在清空的浏览器里导入还原', async ({ page 
   await expect(page.locator('.style-card[data-style="bear"]')).not.toHaveClass(/is-locked/);
   await page.screenshot({ path: `${SHOTS}/37-save-import.png`, fullPage: true });
 
+  expect(consoleErrors).toEqual([]);
+});
+
+test('新增进阶关卡：乘法、除法与四则混合可正常出题作答', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 11, questionCount: 5 })));
+  await page.reload();
+
+  // 19 个难度标签齐全
+  await page.locator('[data-action="start"]').click();
+  await expect(page.locator('.difficulty-tab')).toHaveCount(19);
+  await expect(page.locator('.difficulty-tab[data-level="19"]')).toBeVisible();
+
+  // 逐关验证：乘法、除法、四则混合
+  for (const level of [15, 17, 19]) {
+    await page.locator(`[data-level="${level}"]`).click();
+    await page.locator('[data-stage="1"]').click();
+    const expression = await page.locator('.question-expression').innerText();
+    expect(expression).not.toMatch(/(^|[^\d])0([^\d]|$)/);
+    if (level === 15) expect(expression).toContain('×');
+    if (level === 17) expect(expression).toContain('÷');
+    if (level === 19) expect(/[×÷]/.test(expression)).toBe(true);
+    // 用测试辅助函数按先乘除后加减算出答案，点击后能判定正确
+    await clickCorrectAnswer(page);
+    await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
+    // 暂停后返回主页，再进入下一关
+    await page.locator('.pause-btn').click();
+    await page.locator('.pause-overlay [data-action="home"]').click();
+    await page.locator('[data-action="start"]').click();
+  }
+
+  await page.screenshot({ path: `${SHOTS}/38-advanced-levels.png`, fullPage: true });
   expect(consoleErrors).toEqual([]);
 });

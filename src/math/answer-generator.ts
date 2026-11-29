@@ -4,7 +4,14 @@ import { shuffle } from './random';
 export function maxValueForDifficulty(level: number): number {
   if (level === 1) return 5;
   if (level === 2 || level === 7) return 10;
-  return 20;
+  if (level >= 3 && level <= 8) return 20;
+  if (level === 9) return 30;
+  if (level === 10 || level === 12 || level === 18) return 50;
+  if (level === 11 || level === 13 || level === 15 || level === 17) return 100;
+  if (level === 14) return 40;
+  if (level === 16) return 150;
+  // level 19 四则混合，答案最高 200
+  return 200;
 }
 
 export function generateOptions(

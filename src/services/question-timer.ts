@@ -1,16 +1,22 @@
 import type { DifficultyLevel } from '../core/types';
+import { effortTierFor, type EffortTier } from '../math/difficulty';
 
-/** 每题作答限时，简单题 6 秒、难题 12 秒，中间按难度取整递增 */
-export const QUESTION_TIME_LIMITS: Record<DifficultyLevel, number> = {
+/** 每题作答限时，按认知难度档位标定：口诀等简单题限时短，多步难题限时长 */
+const TIME_BY_TIER: Record<EffortTier, number> = {
   1: 6,
   2: 6,
   3: 8,
-  4: 8,
+  4: 9,
   5: 10,
-  6: 10,
-  7: 12,
-  8: 12,
+  6: 12,
+  7: 15,
+  8: 18,
 };
+
+export const QUESTION_TIME_LIMITS: Record<DifficultyLevel, number> = Object.fromEntries(
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as DifficultyLevel[])
+    .map((level) => [level, TIME_BY_TIER[effortTierFor(level)]]),
+) as Record<DifficultyLevel, number>;
 
 export function questionTimeLimit(level: DifficultyLevel): number {
   return QUESTION_TIME_LIMITS[level] ?? 5;

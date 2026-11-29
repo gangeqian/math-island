@@ -15,6 +15,7 @@ import type {
   RandomSource,
 } from '../core/types';
 import { defaultRandom } from '../math/random';
+import { effortTierFor, type EffortTier } from '../math/difficulty';
 
 /** 造型类别：前五款是兔子本体，后八款是购买解锁的伙伴造型 */
 export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke';
@@ -231,11 +232,11 @@ export function visibleCheeringAnimals(record: LearningRecord): AnimalId[] {
 }
 
 /**
- * 认识新动物的门槛：连续答对题数，越简单的题要求越高。
- * 第 1 级最需要 15 连对，第 8 级只需 8 连对，中间线性递减。
- * 达到门槛才给一次认识新动物的机会，并把连对清零重新累计。
+ * 认识新动物的门槛：连续答对题数，认知难度越低的题要求越高。
+ * 机械记忆的口诀题要连对更多才认识新朋友，多步难题连对少数即可。
+ * 按认知档位标定，档 1 需 15 连对、档 8 需 8 连对。
  */
-export const STREAK_THRESHOLDS: Record<DifficultyLevel, number> = {
+const STREAK_BY_TIER: Record<EffortTier, number> = {
   1: 15,
   2: 14,
   3: 13,
@@ -245,6 +246,11 @@ export const STREAK_THRESHOLDS: Record<DifficultyLevel, number> = {
   7: 9,
   8: 8,
 };
+
+export const STREAK_THRESHOLDS: Record<DifficultyLevel, number> = Object.fromEntries(
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as DifficultyLevel[])
+    .map((level) => [level, STREAK_BY_TIER[effortTierFor(level)]]),
+) as Record<DifficultyLevel, number>;
 
 export function streakThresholdFor(level: DifficultyLevel): number {
   return STREAK_THRESHOLDS[level] ?? 10;

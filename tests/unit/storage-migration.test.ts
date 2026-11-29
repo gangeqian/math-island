@@ -4,6 +4,7 @@ import {
   decodeSaveCode,
   encodeSaveCode,
   loadRecord,
+  migrateRecord,
   saveRecord,
 } from '../../src/services/storage';
 
@@ -225,7 +226,7 @@ describe('存档码搬迁', () => {
     const code = encodeSaveCode(record);
     const result = decodeSaveCode(code);
     // 解码结果字段完整，可直接用于存档
-    expect(result.record?.version).toBe(10);
+    expect(result.record?.version).toBe(11);
     expect(result.record?.questionCount).toBe(10);
     expect(result.record?.timerEnabled).toBe(false);
     expect(Array.isArray(result.record?.wrongBook)).toBe(true);
@@ -237,5 +238,24 @@ describe('存档码搬迁', () => {
       expect(() => decodeSaveCode(bad)).not.toThrow();
       expect(decodeSaveCode(bad).record).toBeNull();
     }
+  });
+
+  it('旧版存档迁移后自动补齐 11 个新关卡知识点统计', () => {
+    const legacy = createEmptyRecord();
+    // 模拟旧存档：只有 8 个知识点，版本为 10
+    legacy.version = 10;
+    (legacy.knowledgeStats as Record<string, { total: number; firstTryCorrect: number }>) =
+      Object.fromEntries(
+        ['add10', 'sub10', 'add20NoCarry', 'sub20NoBorrow', 'add20Carry', 'sub20Borrow', 'chain10', 'chain20']
+          .map((point) => [point, { total: 3, firstTryCorrect: 2 }]),
+      );
+    const migrated = migrateRecord(legacy as unknown as Record<string, unknown>);
+    const newPoints = ['add30', 'sub30', 'add50', 'sub50', 'add100', 'sub100', 'chain40', 'chain100', 'mul6', 'mul10', 'mulAddSub100', 'div100', 'mulDiv', 'mix200'];
+    for (const point of newPoints) {
+      expect(migrated.knowledgeStats[point as keyof typeof migrated.knowledgeStats]).toEqual({ total: 0, firstTryCorrect: 0 });
+    }
+    // 旧知识点数据保留
+    expect(migrated.knowledgeStats.add10).toEqual({ total: 3, firstTryCorrect: 2 });
+    expect(migrated.version).toBe(11);
   });
 });

@@ -1,6 +1,7 @@
 import type { DifficultyLevel, KnowledgePoint, Question, RandomSource } from '../core/types';
 import { generateOptions, maxValueForDifficulty } from './answer-generator';
 import { planOperands } from './difficulty';
+import { evaluateTwoSteps } from './evaluate';
 import { generateHint } from './hint-generator';
 import { defaultRandom } from './random';
 
@@ -15,11 +16,11 @@ function questionKey(question: Question): string {
     }
     return `${question.operator}${question.operator2}${parts.join('-')}`;
   }
-  if (question.operator === '+') {
+  if (question.operator === '+' || question.operator === '×') {
     const pair = [question.operandA, question.operandB].sort((a, b) => a - b);
-    return `+${pair[0]}-${pair[1]}`;
+    return `${question.operator}${pair[0]}-${pair[1]}`;
   }
-  return `-${question.operandA}-${question.operandB}`;
+  return `${question.operator}${question.operandA}-${question.operandB}`;
 }
 
 export function createQuestion(
@@ -27,11 +28,13 @@ export function createQuestion(
   rng: RandomSource = defaultRandom,
 ): Question {
   const plan = planOperands(level, rng);
-  const intermediate = plan.operator === '+' ? plan.a + plan.b : plan.a - plan.b;
   const isChain = plan.operandC !== undefined && plan.operator2 !== undefined;
-  const answer = isChain
-    ? (plan.operator2 === '+' ? intermediate + plan.operandC! : intermediate - plan.operandC!)
-    : intermediate;
+  const evaluation = isChain
+    ? evaluateTwoSteps(plan.a, plan.operator, plan.b, plan.operator2!, plan.operandC!)
+    : null;
+  const intermediate = plan.intermediate ?? evaluation?.firstResult
+    ?? (plan.operator === '+' ? plan.a + plan.b : plan.operator === '×' ? plan.a * plan.b : plan.a - plan.b);
+  const answer = plan.answer ?? evaluation?.answer ?? intermediate;
   const options = generateOptions(answer, rng, maxValueForDifficulty(level));
   const hint = generateHint({
     operandA: plan.a,
@@ -40,6 +43,8 @@ export function createQuestion(
     operandC: plan.operandC,
     operator2: plan.operator2,
     intermediate,
+    firstStepExpression: plan.firstStepExpression ?? evaluation?.firstExpression,
+    secondStepExpression: plan.secondStepExpression ?? evaluation?.secondExpression,
     knowledgePoint: plan.knowledgePoint,
     answer,
   });
@@ -109,6 +114,20 @@ const PRACTICE_LEVEL: Record<KnowledgePoint, DifficultyLevel> = {
   sub20Borrow: 5,
   chain10: 7,
   chain20: 8,
+  add30: 9,
+  sub30: 9,
+  add50: 10,
+  sub50: 10,
+  add100: 11,
+  sub100: 11,
+  chain40: 12,
+  chain100: 13,
+  mul6: 14,
+  mul10: 15,
+  mulAddSub100: 16,
+  div100: 17,
+  mulDiv: 18,
+  mix200: 19,
 };
 
 export function generatePracticeQuestions(point: KnowledgePoint, count: number): Question[] {

@@ -65,7 +65,7 @@ export function renderLevelSelect(
         <h3>${config.name}</h3>
         <p>${config.description}</p>
         <span class="example-pill">例如 ${config.example}</span>
-        <span class="reward-pill">单关最高 ${rewardRange(selected).max} 根胡萝卜 · 越难奖励越多</span>
+        <span class="reward-pill">单关最高 ${rewardRange(selected).max} 根胡萝卜 · 题目越难奖励越多</span>
       </div>
       <div class="question-count-picker" role="group" aria-label="每关题量">
         <span class="question-count-label">每关题量</span>

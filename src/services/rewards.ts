@@ -8,6 +8,7 @@ import type {
 } from '../core/types';
 import { defaultRandom } from '../math/random';
 import { evaluateStars } from '../math/statistics';
+import { effortTierFor, EFFORT_TIERS, type EffortTier } from '../math/difficulty';
 
 export function levelKey(level: number, stage: number): string {
   return `${level}-${stage}`;
@@ -25,14 +26,14 @@ export function calculateCoins(totalQuestions: number, firstCompletion: boolean)
   return totalQuestions * COINS_PER_QUESTION + (firstCompletion ? FIRST_COMPLETION_BONUS : 0);
 }
 
-/** 奖励算法版本，写入快照，便于以后调整矩阵时区分历史奖励 */
-export const REWARD_ALGORITHM_VERSION = 5;
+/** 奖励算法版本，写入快照，便于以后调整矩阵时区分历史奖励。V7 起按认知难度档位标定 */
+export const REWARD_ALGORITHM_VERSION = 7;
 
 /** 温和惩罚：每跳过一题额外扣 2 枚金币，胡萝卜每跳过一题扣 1 根 */
 export const COIN_PENALTY_PER_WRONG = 2;
 export const CARROT_PENALTY_PER_WRONG = 1;
 
-/** 每题有效通关平均耗时的速度档阈值，按难度分组（秒） */
+/** 每题有效通关平均耗时的速度档阈值，按认知难度档位分组（秒）。越简单要求越快 */
 export interface SpeedThreshold {
   fastMax: number;
   normalMax: number;
@@ -40,8 +41,9 @@ export interface SpeedThreshold {
 
 export const SPEED_THRESHOLDS: Record<string, SpeedThreshold> = {
   '1-2': { fastMax: 2.5, normalMax: 5 },
-  '3-6': { fastMax: 3.5, normalMax: 7 },
-  '7-8': { fastMax: 5, normalMax: 10 },
+  '3-4': { fastMax: 3.5, normalMax: 7 },
+  '5-6': { fastMax: 5, normalMax: 10 },
+  '7-8': { fastMax: 9, normalMax: 16 },
 };
 
 /** 奖励矩阵：[min, max] 闭区间，从容/普通/快速三档 */
@@ -50,16 +52,27 @@ export interface CarrotRange {
   max: number;
 }
 
-export const REWARD_MATRIX: Record<DifficultyLevel, Record<SpeedTier, CarrotRange>> = {
+/**
+ * 按认知难度档位标定的奖励矩阵。第 1 档最难拿 1～2 根，第 8 档最快能拿 15 根。
+ * 乘法这类机械记忆题落在低档，除法、乘除混合、四则混合这类多步题落在高档。
+ */
+export const EFFORT_REWARD_MATRIX: Record<EffortTier, Record<SpeedTier, CarrotRange>> = {
   1: { relaxed: { min: 1, max: 1 }, normal: { min: 1, max: 2 }, fast: { min: 2, max: 2 } },
   2: { relaxed: { min: 1, max: 2 }, normal: { min: 2, max: 2 }, fast: { min: 2, max: 3 } },
   3: { relaxed: { min: 2, max: 3 }, normal: { min: 3, max: 3 }, fast: { min: 3, max: 4 } },
-  4: { relaxed: { min: 3, max: 4 }, normal: { min: 4, max: 4 }, fast: { min: 4, max: 5 } },
-  5: { relaxed: { min: 4, max: 5 }, normal: { min: 5, max: 5 }, fast: { min: 5, max: 6 } },
-  6: { relaxed: { min: 5, max: 6 }, normal: { min: 6, max: 6 }, fast: { min: 6, max: 7 } },
-  7: { relaxed: { min: 6, max: 7 }, normal: { min: 7, max: 8 }, fast: { min: 8, max: 9 } },
-  8: { relaxed: { min: 7, max: 8 }, normal: { min: 8, max: 9 }, fast: { min: 9, max: 10 } },
+  4: { relaxed: { min: 3, max: 4 }, normal: { min: 4, max: 5 }, fast: { min: 5, max: 6 } },
+  5: { relaxed: { min: 4, max: 5 }, normal: { min: 5, max: 6 }, fast: { min: 6, max: 7 } },
+  6: { relaxed: { min: 5, max: 7 }, normal: { min: 7, max: 9 }, fast: { min: 9, max: 10 } },
+  7: { relaxed: { min: 8, max: 10 }, normal: { min: 10, max: 12 }, fast: { min: 12, max: 13 } },
+  8: { relaxed: { min: 10, max: 12 }, normal: { min: 12, max: 14 }, fast: { min: 14, max: 15 } },
 };
+
+/** 关卡实际使用的奖励矩阵，按关卡的认知档位查表；对外接口保持 level 索引不变 */
+export const REWARD_MATRIX: Record<DifficultyLevel, Record<SpeedTier, CarrotRange>> =
+  Object.fromEntries(
+    ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as DifficultyLevel[])
+      .map((level) => [level, EFFORT_REWARD_MATRIX[effortTierFor(level)]]),
+  ) as Record<DifficultyLevel, Record<SpeedTier, CarrotRange>>;
 
 const SPEED_TIERS: SpeedTier[] = ['relaxed', 'normal', 'fast'];
 
@@ -70,8 +83,10 @@ export const SPEED_TIER_LABELS: Record<SpeedTier, string> = {
 };
 
 function thresholdFor(level: DifficultyLevel): SpeedThreshold {
-  if (level <= 2) return SPEED_THRESHOLDS['1-2'];
-  if (level <= 6) return SPEED_THRESHOLDS['3-6'];
+  const tier = effortTierFor(level);
+  if (tier <= 2) return SPEED_THRESHOLDS['1-2'];
+  if (tier <= 4) return SPEED_THRESHOLDS['3-4'];
+  if (tier <= 6) return SPEED_THRESHOLDS['5-6'];
   return SPEED_THRESHOLDS['7-8'];
 }
 
@@ -84,22 +99,31 @@ export function speedTierFor(level: DifficultyLevel, rewardSeconds: number): Spe
   return 'relaxed';
 }
 
-/** 配置合法性校验：区间在 1～10、上下限有序、难度与速度升级不降低期望 */
+/** 配置合法性校验：区间在 1～15、上下限有序、认知档位与速度升级不降低期望 */
 export function validateRewardMatrix(): boolean {
-  for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as DifficultyLevel[]) {
+  for (const effort of EFFORT_TIERS) {
     let prevMax = 0;
     for (const tier of SPEED_TIERS) {
-      const range = REWARD_MATRIX[level][tier];
-      if (range.min < 1 || range.max > 10 || range.min > range.max) return false;
+      const range = EFFORT_REWARD_MATRIX[effort][tier];
+      if (range.min < 1 || range.max > 15 || range.min > range.max) return false;
       if (range.min < prevMax) return false;
       prevMax = range.max;
     }
-    if (level > 1) {
-      const prev = REWARD_MATRIX[(level - 1) as DifficultyLevel];
+    if (effort > 1) {
+      const prev = EFFORT_REWARD_MATRIX[(effort - 1) as EffortTier];
       for (const tier of SPEED_TIERS) {
-        if (REWARD_MATRIX[level][tier].min < prev[tier].min) return false;
-        if (REWARD_MATRIX[level][tier].max < prev[tier].max) return false;
+        if (EFFORT_REWARD_MATRIX[effort][tier].min < prev[tier].min) return false;
+        if (EFFORT_REWARD_MATRIX[effort][tier].max < prev[tier].max) return false;
       }
+    }
+  }
+  // 关卡必须引用自身认知档位的区间
+  const levels = Array.from({ length: 19 }, (_, i) => (i + 1) as DifficultyLevel);
+  for (const level of levels) {
+    const expected = EFFORT_REWARD_MATRIX[effortTierFor(level)];
+    for (const tier of SPEED_TIERS) {
+      if (REWARD_MATRIX[level][tier].min !== expected[tier].min) return false;
+      if (REWARD_MATRIX[level][tier].max !== expected[tier].max) return false;
     }
   }
   return true;
@@ -140,7 +164,7 @@ export function calculateCarrotReward(
   const raw = rng.next();
   const roll = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 0.999999) : 0;
   const rolled = range.min + Math.floor(roll * (range.max - range.min + 1));
-  const baseCount = Math.min(10, Math.max(1, rolled));
+  const baseCount = Math.min(15, Math.max(1, rolled));
   const safeWrong = Math.max(0, Math.floor(wrongCount));
   // 惩罚不能超过 baseCount - 1，保证至少留一根
   const wrongPenalty = Math.min(safeWrong * CARROT_PENALTY_PER_WRONG, baseCount - 1);
