@@ -34,6 +34,8 @@ import {
   clearLearningProgress,
   clearRecord,
   createEmptyRecord,
+  decodeSaveCode,
+  encodeSaveCode,
   loadRecord,
   saveRecord,
 } from '../services/storage';
@@ -349,6 +351,17 @@ export class GameManager {
         this.audio.setEnabled(true);
         this.updateCoins();
         this.showMenu();
+      },
+      onExportSave: () => encodeSaveCode(this.record),
+      onImportSave: (code) => {
+        const result = decodeSaveCode(code);
+        if (!result.record) return { ok: false, error: result.error };
+        this.record = result.record;
+        saveRecord(this.record);
+        this.selectedLevel = 1;
+        this.audio.setEnabled(this.record.soundEnabled);
+        this.updateCoins();
+        return { ok: true };
       },
     }));
   }

@@ -1,5 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createEmptyRecord, loadRecord, saveRecord } from '../../src/services/storage';
+import {
+  createEmptyRecord,
+  decodeSaveCode,
+  encodeSaveCode,
+  loadRecord,
+  saveRecord,
+} from '../../src/services/storage';
 
 describe('存档版本兼容', () => {
   const store = new Map<string, string>();
@@ -145,5 +151,91 @@ describe('存档版本兼容', () => {
     expect(loaded.openedChests).toBe(3);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
     expect(loaded.outfit.shoes?.colorName).toBe('晴空蓝');
+  });
+});
+
+describe('存档码搬迁', () => {
+  it('导出的存档码为纯 ASCII，可完整还原金币胡萝卜与学习记录', () => {
+    const record = createEmptyRecord();
+    record.totalCoins = 1234;
+    record.totalCarrots = 204;
+    record.lifetimeCarrots = 305;
+    record.totalQuestions = 88;
+    record.rabbitStyle = 'labubu';
+    record.outfit = {
+      hat: { slot: 'hat', colorName: '蜜桃粉', label: '蜜桃粉帽子' },
+    };
+    const code = encodeSaveCode(record);
+    expect(/^[\x20-\x7E]+$/.test(code)).toBe(true);
+    const result = decodeSaveCode(code);
+    expect(result.record).not.toBeNull();
+    expect(result.record?.totalCoins).toBe(1234);
+    expect(result.record?.totalCarrots).toBe(204);
+    expect(result.record?.lifetimeCarrots).toBe(305);
+    expect(result.record?.totalQuestions).toBe(88);
+    expect(result.record?.rabbitStyle).toBe('labubu');
+    expect(result.record?.outfit.hat?.colorName).toBe('蜜桃粉');
+  });
+
+  it('存档码含中文标签也能正确还原', () => {
+    const record = createEmptyRecord();
+    record.ownedAccessories = [
+      { slot: 'crown', colorName: '阳光金', label: '阳光金王冠' },
+    ];
+    const result = decodeSaveCode(encodeSaveCode(record));
+    expect(result.record?.ownedAccessories[0].label).toBe('阳光金王冠');
+  });
+
+  it('空码与格式错误的码返回明确错误', () => {
+    expect(decodeSaveCode('').error).toBeTruthy();
+    expect(decodeSaveCode('   ').error).toBeTruthy();
+    expect(decodeSaveCode('随便一段文字').error).toContain('格式');
+    expect(decodeSaveCode('XX1.abc.def').record).toBeNull();
+  });
+
+  it('校验和被破坏的码被拒绝', () => {
+    const code = encodeSaveCode(createEmptyRecord());
+    const parts = code.split('.');
+    parts[1] = 'zzz';
+    const result = decodeSaveCode(parts.join('.'));
+    expect(result.record).toBeNull();
+    expect(result.error).toContain('校验');
+  });
+
+  it('负载被篡改导致校验失败时被拒绝', () => {
+    const code = encodeSaveCode(createEmptyRecord());
+    const parts = code.split('.');
+    const changed = parts[2].slice(0, -2) + (parts[2].endsWith('AA') ? 'BB' : 'AA');
+    const result = decodeSaveCode([parts[0], parts[1], changed].join('.'));
+    expect(result.record).toBeNull();
+  });
+
+  it('不支持的码格式版本被拒绝', () => {
+    const code = encodeSaveCode(createEmptyRecord());
+    const parts = code.split('.');
+    parts[0] = 'SM9';
+    const result = decodeSaveCode(parts.join('.'));
+    expect(result.record).toBeNull();
+    expect(result.error).toContain('版本');
+  });
+
+  it('解码复用迁移规则，缺失字段回落安全默认值', () => {
+    const record = createEmptyRecord();
+    record.totalCarrots = 50;
+    const code = encodeSaveCode(record);
+    const result = decodeSaveCode(code);
+    // 解码结果字段完整，可直接用于存档
+    expect(result.record?.version).toBe(10);
+    expect(result.record?.questionCount).toBe(10);
+    expect(result.record?.timerEnabled).toBe(false);
+    expect(Array.isArray(result.record?.wrongBook)).toBe(true);
+  });
+
+  it('解码失败时返回空结果且不抛异常', () => {
+    // 各种损坏输入都不应抛错，始终返回结构完整的结果
+    for (const bad of ['', 'x', 'SM1..', 'SM1.a.!', 'SMZ.1.abc']) {
+      expect(() => decodeSaveCode(bad)).not.toThrow();
+      expect(decodeSaveCode(bad).record).toBeNull();
+    }
   });
 });

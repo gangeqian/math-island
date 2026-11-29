@@ -1,4 +1,7 @@
 :root {
+  /* 统一的界面放大系数：让系统浏览器与微信内置浏览器的观感一致，都呈现适合儿童的大元素。
+     同时固定 text-size-adjust，消除微信对文字的额外缩放导致的两端差异。 */
+  --ui-zoom: 1.18;
   --sky: #8ed8f8;
   --sky-light: #dcf4ff;
   --grass: #6fbf52;
@@ -23,6 +26,9 @@
   background: var(--sky-light);
   font-synthesis: none;
   -webkit-tap-highlight-color: transparent;
+  /* 固定文字缩放，避免微信内置浏览器与系统浏览器对同一页面缩放不一致 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 * {
@@ -42,8 +48,9 @@ body {
 }
 
 #app {
-  min-height: 100vh;
-  min-height: 100dvh;
+  /* 放大外层容器，让所有图像与组件等比变大，统一两端观感 */
+  zoom: var(--ui-zoom);
+  min-height: calc(100dvh / var(--ui-zoom));
 }
 
 button {
@@ -63,8 +70,7 @@ button {
 
 .page {
   width: 100%;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-zoom));
 }
 
 .btn {

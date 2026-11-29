@@ -59,7 +59,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.12.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
@@ -381,9 +381,9 @@ test('换造型：五款基本款开局全解锁，选中即换并存档', async
 
   await page.locator('[data-action="style"]').click();
   await expect(page.locator('.page-style')).toBeVisible();
-  await expect(page.locator('.style-card')).toHaveCount(11);
+  await expect(page.locator('.style-card')).toHaveCount(13);
   await expect(page.locator('.style-card.is-active')).toHaveCount(1);
-  await expect(page.locator('.style-card.is-locked')).toHaveCount(6);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(8);
   await expect(page.locator('.style-card[data-style="milk"]')).toContainText('奶茶斑点');
   await page.screenshot({ path: `${SHOTS}/17-style-panel.png`, fullPage: true });
 
@@ -488,7 +488,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.12.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
@@ -872,6 +872,51 @@ test('余额兑换制下花掉胡萝卜会按当前余额重新计算宝箱', as
   await page.locator('#menu-chest').click();
   await expect(page.locator('.page-chest')).toBeVisible();
   await expect(page.locator('.chest-option')).toHaveCount(6);
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('存档码导出后可在清空的浏览器里导入还原', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto('/');
+
+  // 预置一份有资产的存档
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({
+    version: 10, totalCoins: 567, totalCarrots: 234, lifetimeCarrots: 340,
+    unlockedStyles: ['bear'], rabbitStyle: 'bear', totalQuestions: 42,
+    outfit: {}, ownedAccessories: [], rewardSnapshots: [],
+  })));
+  await page.reload();
+  await expect(page.locator('#menu-version')).toHaveText('V1.13.0');
+
+  // 进入学习记录页导出存档码
+  await page.locator('[data-action="report"]').click();
+  await page.locator('[data-action="export-save"]').click();
+  const code = await page.locator('[data-code-out]').inputValue();
+  expect(code).toMatch(/^SM1\./);
+  expect(code.length).toBeGreaterThan(50);
+
+  // 模拟换浏览器：清空本地存档并刷新
+  await page.evaluate(() => localStorage.removeItem('number-adventure-save'));
+  await page.reload();
+  await expect(page.locator('#menu-carrots')).toHaveText('0');
+
+  // 导入存档码
+  await page.locator('[data-action="report"]').click();
+  await page.locator('[data-action="import-save"]').click();
+  await page.locator('[data-code-in]').fill(code);
+  await page.locator('[data-action="confirm-import"]').click();
+  // 导入成功后 400ms 自动回主页
+  await expect(page.locator('.page-menu')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#menu-carrots')).toHaveText('234');
+  await expect(page.locator('#menu-coins')).toContainText('567');
+
+  // 造型与学习记录也带回来了
+  await page.locator('[data-action="style"]').click();
+  await expect(page.locator('.style-card[data-style="bear"]')).not.toHaveClass(/is-locked/);
+  await page.screenshot({ path: `${SHOTS}/37-save-import.png`, fullPage: true });
 
   expect(consoleErrors).toEqual([]);
 });

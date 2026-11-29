@@ -658,8 +658,7 @@
 .page-game {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100dvh / var(--ui-zoom));
   overflow: hidden;
   background: linear-gradient(180deg, #dff4ff, #fff9e8);
 }
@@ -1273,8 +1272,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-zoom));
   padding: clamp(14px, 3vh, 30px);
   background: radial-gradient(circle at 50% 20%, #fff7c8 0%, #dff4ff 60%, #cdeefc 100%);
   overflow-x: hidden;
@@ -1634,8 +1632,7 @@
 
 /* 我的装扮/衣橱 */
 .page-wardrobe {
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-zoom));
   background: linear-gradient(180deg, #dff3ff 0%, #fdf6e6 100%);
   padding-bottom: 30px;
 }
@@ -1738,6 +1735,81 @@
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+/* 存档搬家：导出与导入存档码 */
+.save-transfer-tip {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: clamp(13px, 1.4vw, 16px);
+  line-height: 1.6;
+}
+
+.save-transfer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.save-transfer-panel {
+  margin-top: 14px;
+  padding: clamp(12px, 1.8vw, 18px);
+  background: #f0f9ff;
+  border-radius: 16px;
+}
+
+.save-transfer-panel[hidden],
+.save-transfer-export[hidden],
+.save-transfer-import[hidden] {
+  display: none;
+}
+
+.save-transfer-panel label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: clamp(13px, 1.4vw, 16px);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.save-code-box {
+  display: block;
+  width: 100%;
+  min-height: clamp(90px, 14vh, 130px);
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 2px solid #bfe0f2;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.save-import-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.save-copy-hint,
+.save-import-msg {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: clamp(12px, 1.3vw, 15px);
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.save-import-msg {
+  display: block;
+  margin: 10px 0 0;
+  line-height: 1.5;
 }
 
 .result-stats {
@@ -1935,8 +2007,7 @@
 /* 皮肤宝箱开启页 */
 .page-chest {
   position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
+  min-height: calc(100dvh / var(--ui-zoom));
   background: linear-gradient(180deg, #bfe9ff 0%, #eaf8ff 46%, #fff6de 100%);
   padding-bottom: 24px;
   overflow-x: hidden;
@@ -2343,7 +2414,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
+  min-height: calc(100dvh / var(--ui-zoom));
   padding: 20px;
   background: radial-gradient(circle at 50% 40%, #fff9e6, #eaf6ff);
 }

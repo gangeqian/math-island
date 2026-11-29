@@ -239,6 +239,76 @@ export function saveRecord(record: LearningRecord): boolean {
   }
 }
 
+/** 存档码前缀，便于识别与版本兼容 */
+const SAVE_CODE_PREFIX = 'SM';
+/** 存档码格式版本，独立于存档结构版本 */
+const SAVE_CODE_FORMAT = 1;
+
+/**
+ * 把存档编码成可复制的文本码，用于在不同浏览器间搬迁。
+ * 结构：前缀 + 格式版本 + 校验和 + base64 负载，全部为 ASCII，方便微信转发与粘贴。
+ * 用 encodeURIComponent 处理中文后再 btoa，兼容任意 Unicode 字段。
+ */
+export function encodeSaveCode(record: LearningRecord): string {
+  const payload = JSON.stringify(record);
+  // 逐字节做简单求和校验，防止粘贴时漏字符或篡改
+  let checksum = 0;
+  for (let i = 0; i < payload.length; i += 1) {
+    checksum = (checksum * 31 + payload.charCodeAt(i)) >>> 0;
+  }
+  const encoded = btoa(unescape(encodeURIComponent(payload)));
+  return `${SAVE_CODE_PREFIX}${SAVE_CODE_FORMAT}.${checksum.toString(36)}.${encoded}`;
+}
+
+export interface DecodeSaveCodeResult {
+  record: LearningRecord | null;
+  error?: string;
+}
+
+/**
+ * 解析存档码。校验格式、校验和与内容结构，最后复用 migrateRecord 兜底。
+ * 任何异常都返回带错误说明的空结果，不抛错、不写入本地存档。
+ */
+export function decodeSaveCode(code: string): DecodeSaveCodeResult {
+  const trimmed = code.trim();
+  if (!trimmed) return { record: null, error: '存档码是空的' };
+  const parts = trimmed.split('.');
+  if (parts.length !== 3 || !parts[0].startsWith(SAVE_CODE_PREFIX)) {
+    return { record: null, error: '存档码格式不对，请复制完整的一段' };
+  }
+  const format = Number(parts[0].slice(SAVE_CODE_PREFIX.length));
+  if (!Number.isFinite(format) || format !== SAVE_CODE_FORMAT) {
+    return { record: null, error: '存档码版本不支持，请从最新版游戏导出' };
+  }
+  let payload: string;
+  try {
+    payload = decodeURIComponent(escape(atob(parts[2])));
+  } catch {
+    return { record: null, error: '存档码内容损坏，请检查是否复制完整' };
+  }
+  let checksum = 0;
+  for (let i = 0; i < payload.length; i += 1) {
+    checksum = (checksum * 31 + payload.charCodeAt(i)) >>> 0;
+  }
+  if (checksum.toString(36) !== parts[1]) {
+    return { record: null, error: '存档码校验失败，可能少了字符或多了空格' };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return { record: null, error: '存档码内容无法解析' };
+  }
+  if (!isPlainObject(parsed)) {
+    return { record: null, error: '存档码内容不是有效存档' };
+  }
+  const version = safeNumber(parsed.version, 0);
+  if (version < 1 || version > SAVE_VERSION) {
+    return { record: null, error: '存档码来自不兼容的游戏版本' };
+  }
+  return { record: migrateRecord(parsed) };
+}
+
 /** 彻底清空存档 */
 export function clearRecord(): void {
   try {

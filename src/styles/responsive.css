@@ -71,7 +71,7 @@
 @media (orientation: portrait) and (max-width: 820px) {
   .page-game {
     height: auto;
-    min-height: 100dvh;
+    min-height: calc(100dvh / var(--ui-zoom));
     overflow: visible;
   }
 
