@@ -4,6 +4,8 @@ import type { Question, QuestionHint } from '../core/types';
 export interface QuestionPanelHandlers {
   onAnswer: (value: number, button: HTMLButtonElement) => void;
   onTimeout: () => void;
+  /** 是否启用本题倒计时，缺省为 true 保持旧行为 */
+  timerEnabled?: boolean;
 }
 
 const OBJECT_ART: Record<string, () => string> = {
@@ -60,11 +62,13 @@ export class QuestionPanel {
   private timerRemaining = 0;
   private timerStartedAt = 0;
   private locked = false;
+  private timerEnabled = true;
 
   constructor(question: Question, handlers: QuestionPanelHandlers) {
     this.element = document.createElement('div');
     this.element.className = 'question-panel';
     this.onTimeout = handlers.onTimeout;
+    this.timerEnabled = handlers.timerEnabled !== false;
     this.element.innerHTML = `
       <div class="question-timer" aria-label="本题倒计时">
         <span class="timer-label">时间</span>
@@ -93,6 +97,8 @@ export class QuestionPanel {
     this.timerEl = timer as HTMLElement;
     this.timerFill = fill as HTMLElement;
     this.timerText = text as HTMLElement;
+    // 倒计时关闭时整条隐藏，给孩子一个完全不限时的作答环境
+    this.timerEl.hidden = !this.timerEnabled;
 
     this.buttons.push(...Array.from(this.element.querySelectorAll<HTMLButtonElement>('.answer-btn')));
     for (const button of this.buttons) {
@@ -103,9 +109,10 @@ export class QuestionPanel {
     }
   }
 
-  /** 启动本题倒计时，进度条与定时器同步 */
+  /** 启动本题倒计时，进度条与定时器同步；倒计时关闭时只重置表现、不设定时器 */
   startTimer(seconds: number): void {
     this.stopTimer();
+    if (!this.timerEnabled) return;
     const safe = Number.isFinite(seconds) ? Math.max(1, Math.floor(seconds)) : 5;
     this.timerRemaining = safe * 1000;
     this.timerStartedAt = performance.now();

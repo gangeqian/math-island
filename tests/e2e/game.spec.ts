@@ -16,11 +16,14 @@ function answerFor(text: string): number {
 }
 
 async function waitForFreshAnswers(page: Page): Promise<void> {
-  // 等反馈清空、按钮解锁且倒计时重新运行，确保已回到可作答的 QUESTION 态，
-  // 避免超时反馈期间按钮未锁导致跨状态误点
+  // 等反馈清空且按钮解锁，确保已回到可作答的 QUESTION 态。
+  // 不再以倒计时运行作为信号：倒计时默认关闭，此时计时条根本不显示。
   await expect(page.locator('.feedback-line.is-correct')).toHaveCount(0, { timeout: 12_000 });
-  await expect(page.locator('.question-timer.is-running')).toBeVisible({ timeout: 12_000 });
   await expect(page.locator('.answer-btn:not([disabled])')).toHaveCount(4, { timeout: 12_000 });
+  // 若当前关卡开启了倒计时，再额外等计时条重新运行，避开超时反馈窗口内的误点
+  if (await page.locator('.question-timer').isVisible()) {
+    await expect(page.locator('.question-timer.is-running')).toBeVisible({ timeout: 12_000 });
+  }
 }
 
 async function clickCorrectAnswer(page: Page): Promise<void> {
@@ -56,7 +59,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.9.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.12.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
@@ -194,7 +197,7 @@ test('皮肤宝箱六选一穿戴到兔子对应部位，替换与存档都正�
   page.on('pageerror', (error) => consoleErrors.push(error.message));
 
   await page.goto('/');
-  // 预置 299 根胡萝卜、0 个已开宝箱：通关后胡萝卜过 300，可开 3 个宝箱
+  // 预置 299 根胡萝卜：余额兑换制下主页可开 2 个宝箱
   await page.evaluate(() => {
     localStorage.setItem('number-adventure-save', JSON.stringify({
       version: 3, questionCount: 5, totalCarrots: 299, openedChests: 0, outfit: {}, ownedAccessories: [], rewardSnapshots: [],
@@ -216,12 +219,14 @@ test('皮肤宝箱六选一穿戴到兔子对应部位，替换与存档都正�
   await page.screenshot({ path: `${SHOTS}/12-chest-options.png`, fullPage: true });
   await hatCard.click();
 
-  // 连续消费已攒的 2 个宝箱，穿上一件衣服后回到主页
+  // 连续兑换 2 个宝箱，每次扣 100 根余额，穿上一件衣服后回到主页
   await expect(page.locator('.chest-option')).toHaveCount(6);
   await page.locator('.chest-option[data-slot="clothes"]').first().click();
   await expect(page.locator('.menu-mascot')).toBeVisible();
   await expect(page.locator('.menu-mascot .acc-hat')).toHaveCount(1);
   await expect(page.locator('.menu-mascot .acc-clothes')).toHaveCount(1);
+  // 299 根兑换 2 个宝箱后余额剩 99，可开数归零
+  await expect(page.locator('#menu-carrots')).toHaveText('99');
   await expect(page.locator('#menu-chest-count')).toHaveText('0');
   await expect(page.locator('#menu-chest')).toBeDisabled();
   await page.screenshot({ path: `${SHOTS}/13-outfit-home.png`, fullPage: true });
@@ -483,7 +488,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.9.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.12.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
@@ -605,12 +610,14 @@ test('每题倒计时翻倍，超时后可继续作答但该题无金币', async
   page.on('pageerror', (error) => consoleErrors.push(error.message));
   await page.goto('/');
   await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({
-    version: 6, questionCount: 5, totalCoins: 0,
+    version: 6, questionCount: 5, totalCoins: 0, timerEnabled: true,
   })));
   await page.reload();
 
   await page.locator('[data-action="start"]').click();
   await page.locator('[data-level="1"]').click();
+  // 确认开关显示为开启态
+  await expect(page.locator('.timer-picker .count-option[data-timer="on"]')).toHaveClass(/is-active/);
   await page.locator('[data-stage="1"]').click();
   await expect(page.locator('.question-timer.is-running')).toBeVisible();
   await expect(page.locator('.timer-text')).toHaveText('6s');
@@ -719,9 +726,9 @@ test('换造型：五款基本款免费，小动物造型用金币或胡萝卜�
 
   await page.locator('[data-action="style"]').click();
   await expect(page.locator('.page-style')).toBeVisible();
-  // 11 款造型：5 基本 + 6 购买款
-  await expect(page.locator('.style-card')).toHaveCount(11);
-  await expect(page.locator('.style-card.is-locked')).toHaveCount(6);
+  // 13 款造型：5 基本 + 8 购买款
+  await expect(page.locator('.style-card')).toHaveCount(13);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(8);
   // 基本款可直接换
   await page.locator('.style-card[data-style="tea"]').click();
   await expect(page.locator('.style-card[data-style="tea"]')).toHaveClass(/is-active/);
@@ -732,7 +739,7 @@ test('换造型：五款基本款免费，小动物造型用金币或胡萝卜�
   await bear.locator('[data-buy="coins"]').click();
   await expect(bear).toHaveClass(/is-active/);
   await expect(bear).not.toHaveClass(/is-locked/);
-  await expect(page.locator('.style-card.is-locked')).toHaveCount(5);
+  await expect(page.locator('.style-card.is-locked')).toHaveCount(7);
   await page.screenshot({ path: `${SHOTS}/32-style-unlock.png`, fullPage: true });
 
   // 返回主页看金币被扣：900 - 400 = 500
@@ -780,6 +787,91 @@ test('新增的王冠、长项链、发卡、手提包、长辫可穿戴并正�
   await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(4);
   await page.locator('.wardrobe-item:not(.is-wearing)').first().click();
   await expect(page.locator('.wardrobe-item.is-wearing')).toHaveCount(5);
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('答题倒计时默认关闭，可在选关页开启并持久化', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 7, questionCount: 5 })));
+  await page.reload();
+
+  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-level="1"]').click();
+  // 默认关闭：不限时按钮高亮，计时条选项存在
+  await expect(page.locator('.timer-picker .count-option[data-timer="off"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.timer-picker .count-option[data-timer="on"]')).not.toHaveClass(/is-active/);
+  await page.screenshot({ path: `${SHOTS}/34-timer-off.png`, fullPage: true });
+
+  // 关闭状态下进入答题：计时条不显示，可正常作答
+  await page.locator('[data-stage="1"]').click();
+  await expect(page.locator('.question-timer')).toBeHidden();
+  await clickCorrectAnswer(page);
+  await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });
+
+  // 回主页再进选关页开启倒计时
+  await page.locator('[data-action="home"]').click();
+  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-level="1"]').click();
+  await page.locator('.timer-picker .count-option[data-timer="on"]').click();
+  await expect(page.locator('.timer-picker .count-option[data-timer="on"]')).toHaveClass(/is-active/);
+  // 刷新后仍保持开启
+  await page.reload();
+  await page.locator('[data-action="start"]').click();
+  await page.locator('[data-level="1"]').click();
+  await expect(page.locator('.timer-picker .count-option[data-timer="on"]')).toHaveClass(/is-active/);
+  await page.screenshot({ path: `${SHOTS}/35-timer-on.png`, fullPage: true });
+
+  // 开启状态下进入答题：计时条显示并运行
+  await page.locator('[data-stage="1"]').click();
+  await expect(page.locator('.question-timer')).toBeVisible();
+  await expect(page.locator('.question-timer.is-running')).toBeVisible();
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test('余额兑换制下花掉胡萝卜会按当前余额重新计算宝箱', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('pageerror', (error) => consoleErrors.push(error.message));
+  await page.goto('/');
+  // 当前余额 150，按余额兑换制可开 1 个宝箱
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({
+    version: 10, totalCarrots: 150, lifetimeCarrots: 150, openedChests: 0,
+    outfit: {}, ownedAccessories: [], rewardSnapshots: [],
+  })));
+  await page.reload();
+
+  await expect(page.locator('#menu-chest-count')).toHaveText('1');
+  await expect(page.locator('#menu-chest')).toBeEnabled();
+
+  // 花 80 根胡萝卜买小熊，余额骤降到 70
+  await page.locator('[data-action="style"]').click();
+  await page.locator('.style-card[data-style="bear"] [data-buy="carrots"]').click();
+  await expect(page.locator('.style-card[data-style="bear"]')).not.toHaveClass(/is-locked/);
+  await page.locator('.page-style [data-action="back"]').click();
+
+  // 余额 70 不足 100，宝箱归零；攒回 100 才能再开
+  await expect(page.locator('#menu-carrots')).toHaveText('70');
+  await expect(page.locator('#menu-chest-count')).toHaveText('0');
+  await expect(page.locator('#menu-chest')).toBeDisabled();
+  await page.screenshot({ path: `${SHOTS}/36-chest-after-spend.png`, fullPage: true });
+
+  // 再攒 30 根到 100，宝箱重新出现且可开
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('number-adventure-save');
+    if (!raw) return;
+    const record = JSON.parse(raw);
+    record.totalCarrots = 100;
+    localStorage.setItem('number-adventure-save', JSON.stringify(record));
+  });
+  await page.reload();
+  await expect(page.locator('#menu-chest-count')).toHaveText('1');
+  await expect(page.locator('#menu-chest')).toBeEnabled();
+  await page.locator('#menu-chest').click();
+  await expect(page.locator('.page-chest')).toBeVisible();
+  await expect(page.locator('.chest-option')).toHaveCount(6);
 
   expect(consoleErrors).toEqual([]);
 });

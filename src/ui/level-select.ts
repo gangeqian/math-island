@@ -18,6 +18,7 @@ export interface LevelSelectHandlers {
   onDifficulty: (level: DifficultyLevel) => void;
   onStage: (level: DifficultyLevel, stage: number) => void;
   onQuestionCount: (count: 5 | 10) => void;
+  onTimerToggle: (enabled: boolean) => void;
 }
 
 function stars(count: number): string {
@@ -71,6 +72,11 @@ export function renderLevelSelect(
         <button class="count-option ${record.questionCount === 5 ? 'is-active' : ''}" type="button" data-count="5" aria-pressed="${record.questionCount === 5}">5 题</button>
         <button class="count-option ${record.questionCount === 10 ? 'is-active' : ''}" type="button" data-count="10" aria-pressed="${record.questionCount === 10}">10 题</button>
       </div>
+      <div class="question-count-picker timer-picker" role="group" aria-label="每题倒计时">
+        <span class="question-count-label">答题倒计时</span>
+        <button class="count-option ${record.timerEnabled ? '' : 'is-active'}" type="button" data-timer="off" aria-pressed="${!record.timerEnabled}">不限时</button>
+        <button class="count-option ${record.timerEnabled ? 'is-active' : ''}" type="button" data-timer="on" aria-pressed="${record.timerEnabled}">开启</button>
+      </div>
       <div class="stage-grid">${stageButtons}</div>
       <p class="level-tip">可以自由选择难度，不需要从第一级开始</p>
     </div>
@@ -83,8 +89,11 @@ export function renderLevelSelect(
   for (const card of section.querySelectorAll<HTMLButtonElement>('.stage-card')) {
     card.addEventListener('click', () => handlers.onStage(selected, Number(card.dataset.stage)));
   }
-  for (const option of section.querySelectorAll<HTMLButtonElement>('.count-option')) {
+  for (const option of section.querySelectorAll<HTMLButtonElement>('.count-option[data-count]')) {
     option.addEventListener('click', () => handlers.onQuestionCount(Number(option.dataset.count) as 5 | 10));
+  }
+  for (const option of section.querySelectorAll<HTMLButtonElement>('.count-option[data-timer]')) {
+    option.addEventListener('click', () => handlers.onTimerToggle(option.dataset.timer === 'on'));
   }
   return section;
 }

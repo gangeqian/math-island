@@ -1,5 +1,5 @@
 /**
- * 皮肤宝箱：累计胡萝卜每满 100 根获得一个宝箱，打开后从 6 件饰品里选 1 件。
+ * 皮肤宝箱：当前胡萝卜余额每满 100 根可兑换一个宝箱，打开时扣除 100 根，从 6 件饰品里选 1 件。
  * 饰品按部位穿戴到小兔子身上，同一部位再选会替换旧的。
  */
 
@@ -12,7 +12,7 @@ import type {
 } from '../core/types';
 import { defaultRandom } from '../math/random';
 
-/** 每个宝箱需要的胡萝卜数 */
+/** 每个宝箱需要的胡萝卜数，也是开箱时扣除的余额 */
 export const CARROTS_PER_CHEST = 100;
 
 /** 五个核心部位，第一版必须完整支持穿戴与替换 */
@@ -88,11 +88,13 @@ export function chestProgressPercent(totalCarrots: number): number {
   return Math.round((remainder / CARROTS_PER_CHEST) * 100);
 }
 
-/** 尚未开启的宝箱数，负数按 0 处理，兼容旧存档 */
-export function pendingChestCount(totalCarrots: number, openedChests: number): number {
-  const earned = treasureChestCount(totalCarrots);
-  const opened = Number.isFinite(openedChests) && openedChests > 0 ? openedChests : 0;
-  return Math.max(0, earned - opened);
+/**
+ * 可兑换的宝箱数 = 当前胡萝卜余额每满 100 一个。
+ * 按余额实时计算，开箱时会从余额扣除 100 根，因此不再用已开次数抵扣。
+ * 保留 openedChests 参数仅为兼容旧调用点，判定不再依赖它。
+ */
+export function pendingChestCount(balance: number, _openedChests?: number): number {
+  return treasureChestCount(balance);
 }
 
 function pickIndex(length: number, rng: RandomSource): number {

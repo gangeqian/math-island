@@ -28,7 +28,7 @@ export function renderResultPanel(
   canNext: boolean,
   handlers: ResultHandlers,
   nextLabel?: string,
-  totalCarrots = 0,
+  balanceCarrots = 0,
   newChests = 0,
   pendingChests = 0,
   outfit: Outfit = {},
@@ -52,7 +52,7 @@ export function renderResultPanel(
   const rangeText = reward.range.min === reward.range.max
     ? `${reward.range.min} 根`
     : `${reward.range.min}～${reward.range.max} 根`;
-  const nextChestCarrots = carrotsToNextChest(totalCarrots);
+  const nextChestCarrots = carrotsToNextChest(balanceCarrots);
   const encourage = level < 8
     ? '挑战更高难度，可获得更多胡萝卜'
     : '你已经挑战最高难度啦，真棒！';
@@ -77,7 +77,7 @@ export function renderResultPanel(
       <div class="carrot-reward" aria-label="本关获得 ${reward.count} 根胡萝卜">
         <div class="carrot-reward-title">本关获得 <strong>${reward.count}</strong> 根胡萝卜</div>
         <div class="carrot-row">${Array.from({ length: reward.count }, (_, i) => `<span class="reward-carrot" style="animation-delay:${(i * 0.08).toFixed(2)}s">${carrotSvg()}</span>`).join('')}</div>
-        <div class="carrot-reward-meta"><strong>+${reward.count} 根</strong><span>已经攒了 ${totalCarrots} 根</span></div>
+        <div class="carrot-reward-meta"><strong>+${reward.count} 根</strong><span>现在有 ${balanceCarrots} 根</span></div>
         <div class="carrot-reward-detail">
           <span>本关难度：${difficultyName}</span>
           <span>速度档：${tierLabel}（每题约 ${reward.rewardSeconds} 秒）</span>

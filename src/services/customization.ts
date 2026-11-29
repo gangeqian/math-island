@@ -1,6 +1,6 @@
 /**
  * 定制与激励系统：兔子造型、水果铺与聪明值、动物朋友。
- * 造型开局五款全解锁；水果按各自价格购买，最低 500 金币，吃掉点亮图鉴并把兔子染成水果色；
+ * 造型开局五款全解锁，其余八款小动物造型需金币或胡萝卜购买；水果按各自价格购买，最低 500 金币，吃掉点亮图鉴并把兔子染成水果色；
  * 每吃 2 个水果额外认识 1 只动物；连续答对达到难度门槛才认识 1 只动物。
  * 每次获得的动物都进入河边队列，最多 20 只，超出淘汰最早的一只。
  */
@@ -16,8 +16,8 @@ import type {
 } from '../core/types';
 import { defaultRandom } from '../math/random';
 
-/** 造型的动物类别：前五款是兔子本体，后六款是购买解锁的小动物 */
-export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn';
+/** 造型类别：前五款是兔子本体，后八款是购买解锁的伙伴造型 */
+export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke';
 
 /** 兔子造型：毛色、耳内色、斑点、耳型，以及是否免费与购买价格 */
 export interface RabbitStyleDef {
@@ -48,6 +48,8 @@ export const RABBIT_STYLES: RabbitStyleDef[] = [
   { id: 'tiger', name: '威风小老虎', description: '身上带条纹，额头有个王字', fur: '#F5A623', furShade: '#D48806', earInner: '#FFE0B2', earType: 'round', spots: false, kind: 'tiger', basic: false, priceCoins: 1750, priceCarrots: 300 },
   { id: 'penguin', name: '呆萌小企鹅', description: '黑白小燕尾，走起路来摇摇摆', fur: '#4A5560', furShade: '#2D3742', earInner: '#FFFFFF', earType: 'none', spots: false, kind: 'penguin', basic: false, priceCoins: 2500, priceCarrots: 440 },
   { id: 'unicorn', name: '梦幻独角兽', description: '额头一只角，身上闪闪发光', fur: '#FDE6F5', furShade: '#EFC4E2', earInner: '#FFB6D9', earType: 'long', spots: false, kind: 'unicorn', basic: false, priceCoins: 4000, priceCarrots: 750 },
+  { id: 'labubu', name: '尖牙拉布布', description: '毛茸茸的小怪兽，露出尖尖小牙', fur: '#B9C9A6', furShade: '#93A67C', earInner: '#E6B39C', earType: 'pointy', spots: false, kind: 'labubu', basic: false, priceCoins: 4000, priceCarrots: 750 },
+  { id: 'mengke', name: '爱心萌可', description: '粉嘟嘟的小精灵，长发飘飘额头闪着爱心', fur: '#FFC9DD', furShade: '#F0A6C2', earInner: '#FFE3EE', earType: 'none', spots: false, kind: 'mengke', basic: false, priceCoins: 4000, priceCarrots: 750 },
 ];
 
 export function styleById(id: RabbitStyle): RabbitStyleDef {

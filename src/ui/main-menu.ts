@@ -4,7 +4,7 @@ import { carrotsToNextChest, pendingChestCount } from '../services/chest';
 import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services/customization';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.9.0';
+export const APP_VERSION = 'V1.12.0';
 
 export interface MainMenuHandlers {
   onStart: () => void;
@@ -22,7 +22,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   const section = document.createElement('section');
   section.className = 'page page-menu';
   const completed = record.completedLevels.length;
-  const pending = pendingChestCount(record.totalCarrots, record.openedChests);
+  const pending = pendingChestCount(record.totalCarrots);
   const carrotsLeft = carrotsToNextChest(record.totalCarrots);
   section.innerHTML = `
     <div class="menu-scene">
@@ -104,7 +104,7 @@ export function updateMenuCoins(root: HTMLElement, coins: number): void {
 export function updateMenuCarrots(root: HTMLElement, record: LearningRecord): void {
   const element = root.querySelector('#menu-carrots');
   if (element) element.textContent = String(record.totalCarrots);
-  const pending = pendingChestCount(record.totalCarrots, record.openedChests);
+  const pending = pendingChestCount(record.totalCarrots);
   const chestEl = root.querySelector('#menu-chest-count');
   if (chestEl) chestEl.textContent = String(pending);
   const badge = root.querySelector<HTMLButtonElement>('#menu-chest');

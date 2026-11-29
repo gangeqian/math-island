@@ -67,6 +67,7 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
   section.className = 'page page-report';
   const accuracy = accuracyPercent(record.totalFirstTryCorrect, record.totalQuestions);
   const avgActive = averageActiveSeconds(record);
+  // 余额兑换制：展示当前余额可兑换的宝箱数，与主页、结算页口径一致
   const chestCount = treasureChestCount(record.totalCarrots);
 
   const knowledgeRows = ALL_KNOWLEDGE_POINTS.map((point) => {

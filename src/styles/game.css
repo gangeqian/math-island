@@ -498,6 +498,14 @@
   margin: 0 0 clamp(14px, 2vh, 22px);
 }
 
+.timer-picker {
+  margin-top: -8px;
+}
+
+.timer-picker .question-count-label {
+  color: #6A8FA3;
+}
+
 .question-count-label {
   font-size: clamp(14px, 1.5vw, 18px);
   font-weight: 800;
@@ -2556,6 +2564,10 @@
 }
 
 /* ===== 每题倒计时 ===== */
+.question-timer[hidden] {
+  display: none;
+}
+
 .question-timer {
   display: flex;
   align-items: center;

@@ -9,7 +9,7 @@ export interface StylePanelHandlers {
   onBuy: (style: RabbitStyle, currency: PurchaseCurrency) => void;
 }
 
-/** 换造型：五款兔子基本款免费切换，六款小动物造型需用金币或胡萝卜购买解锁 */
+/** 换造型：五款兔子基本款免费切换，八款小动物造型需用金币或胡萝卜购买解锁 */
 export function renderStylePanel(record: LearningRecord, handlers: StylePanelHandlers): HTMLElement {
   const section = document.createElement('section');
   section.className = 'page page-style';

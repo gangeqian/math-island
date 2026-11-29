@@ -98,6 +98,40 @@ describe('存档版本兼容', () => {
     expect(loaded.outfit).toEqual({});
   });
 
+  it('累计值被余额低估的存量档，迁移后按余额与已开宝箱数补齐', () => {
+    // 买过造型的孩子余额被扣低：余额 204，但旧档累计值只有 4、已开 0 箱
+    store.clear();
+    const legacy = createEmptyRecord();
+    legacy.totalCarrots = 204;
+    (legacy as Partial<typeof legacy>).lifetimeCarrots = 4;
+    legacy.openedChests = 0;
+    store.set('number-adventure-save', JSON.stringify(legacy));
+    let loaded = loadRecord();
+    expect(loaded.totalCarrots).toBe(204);
+    expect(loaded.lifetimeCarrots).toBe(204);
+    expect(loaded.openedChests).toBe(0);
+
+    // 已开过 2 箱是累计曾达到 200 的铁证，即便余额和累计值都更低也要补到 200
+    store.clear();
+    const opened = createEmptyRecord();
+    opened.totalCarrots = 60;
+    (opened as Partial<typeof opened>).lifetimeCarrots = 60;
+    opened.openedChests = 2;
+    store.set('number-adventure-save', JSON.stringify(opened));
+    loaded = loadRecord();
+    expect(loaded.lifetimeCarrots).toBe(200);
+    expect(loaded.openedChests).toBe(2);
+
+    // 正常存档的累计值远高于余额与已开箱里程碑，迁移不改变它
+    store.clear();
+    const healthy = createEmptyRecord();
+    healthy.totalCarrots = 200;
+    (healthy as Partial<typeof healthy>).lifetimeCarrots = 500;
+    healthy.openedChests = 4;
+    store.set('number-adventure-save', JSON.stringify(healthy));
+    expect(loadRecord().lifetimeCarrots).toBe(500);
+  });
+
   it('宝箱数与穿戴饰品保存后可恢复', () => {
     store.clear();
     const record = createEmptyRecord();

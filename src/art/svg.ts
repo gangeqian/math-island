@@ -178,6 +178,37 @@ function spotsLayer(shade: string): string {
 }
 
 /**
+ * 拉布布的专属长尖耳：向外上方高高竖起，内耳带标志性锯齿纹。
+ * 比普通尖耳更长更张扬，是它最好认的轮廓。
+ */
+function labubuEarsLayer(fur: string, furShade: string, inner: string): string {
+  return `<g class="labubu-ear">
+    <path d="M49 54 C32 44 18 16 26 4 C29 -1 43 12 58 48 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M49 49 C38 38 29 18 31 11 L35 21 L40 14 L44 25 L49 18 L51 45 Z" fill="${inner}"/>
+    <path d="M91 54 C108 44 122 16 114 4 C111 -1 97 12 82 48 Z" fill="${fur}" stroke="${furShade}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M91 49 C102 38 111 18 109 11 L105 21 L100 14 L96 25 L91 18 L89 45 Z" fill="${inner}"/>
+  </g>`;
+}
+
+/** 爱心萌可的粉色长发：后发从头部两侧披到肩头，画在身体与耳朵之后 */
+function mengkeBackHairLayer(hair: string, hairShade: string): string {
+  return `<g class="mengke-hair mengke-hair-back">
+    <path d="M42 58 C26 66 22 108 32 136 C38 145 54 141 55 126 L55 58 Z" fill="${hair}" stroke="${hairShade}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M98 58 C114 66 118 108 108 136 C102 145 86 141 85 126 L85 58 Z" fill="${hair}" stroke="${hairShade}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M34 104 Q40 112 45 108 M106 104 Q100 112 95 108" fill="none" stroke="${hairShade}" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+  </g>`;
+}
+
+/** 爱心萌可的蓬松刘海：从头顶垂下、中间微分，画在头部之上、眼睛之上 */
+function mengkeFrontHairLayer(hair: string, hairShade: string): string {
+  return `<g class="mengke-hair mengke-hair-front">
+    <path d="M33 66 C29 30 48 22 70 22 C92 22 111 30 107 66 C99 50 90 44 82 51 C76 40 64 40 58 51 C50 44 41 50 33 66 Z" fill="${hair}" stroke="${hairShade}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M40 52 Q47 40 56 44 M100 52 Q93 40 84 44" fill="none" stroke="${hairShade}" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+    <path d="M70 30 C66 22 54 26 56 35 C58 42 70 48 70 48 C70 48 82 42 84 35 C86 26 74 22 70 30 Z" fill="#FF5C8A" stroke="#E23D70" stroke-width="1.2" stroke-linejoin="round"/>
+  </g>`;
+}
+
+/**
  * 小动物的脸部专属特征，叠在眼睛与鼻子之上，让每款一眼可辨。
  * 兔子本体返回空串，不影响原有五款造型。
  */
@@ -212,6 +243,21 @@ function faceFeaturesLayer(kind: string): string {
     return `<g class="face-feature"><path d="M70 8 L62 40 Q70 34 78 40 Z" fill="#FFD447" stroke="#E0A93B" stroke-width="1.5" stroke-linejoin="round"/>
       <path d="M64 24 L76 24 M66 32 L74 32" stroke="#E0A93B" stroke-width="1.6" stroke-linecap="round"/>
       <circle cx="46" cy="52" r="3" fill="#FF8FA3"/><circle cx="94" cy="50" r="2.6" fill="#B388FF"/></g>`;
+  }
+  if (kind === 'labubu') {
+    // 标志性的咧嘴大笑：深色口腔里露出一整排锯齿尖牙
+    return `<g class="face-feature labubu-face">
+      <path d="M52 84 Q70 81 88 84 Q86 101 70 101 Q54 101 52 84 Z" fill="#7A3B33" stroke="#4E2A24" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M55 85 L58 92 L61 86 L64 93 L67 87 L70 94 L73 87 L76 93 L79 86 L82 92 L85 85 Q70 89 55 85 Z" fill="#FFFFFF"/>
+      <ellipse cx="43" cy="83" rx="6" ry="3.4" fill="#E8897E" opacity="0.75"/><ellipse cx="97" cy="83" rx="6" ry="3.4" fill="#E8897E" opacity="0.75"/>
+      <path d="M40 74 L46 77 M100 74 L94 77" stroke="#8FA270" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/></g>`;
+  }
+  if (kind === 'mengke') {
+    // 大眼睛高光配额头爱心，凸显软萌的卡通感，长发由专属发层绘制
+    return `<g class="face-feature mengke-face">
+      <circle cx="49" cy="66" r="2.8" fill="#FFFFFF"/><circle cx="91" cy="66" r="2.8" fill="#FFFFFF"/>
+      <circle cx="53" cy="72" r="1.4" fill="#FFFFFF" opacity="0.8"/><circle cx="95" cy="72" r="1.4" fill="#FFFFFF" opacity="0.8"/>
+      <ellipse cx="70" cy="84" rx="4.5" ry="3" fill="#C24B6E"/></g>`;
   }
   return '';
 }
@@ -253,9 +299,21 @@ export function rabbitSvg(
   const hairpin = outfit.hairpin ? hairpinLayer(colorByName(outfit.hairpin.colorName)) : '';
   const handbag = outfit.handbag ? handbagLayer(colorByName(outfit.handbag.colorName)) : '';
   const braid = outfit.braid ? braidLayer(colorByName(outfit.braid.colorName)) : '';
-  const ears = earsLayer(fur, furShade, earInner, def.earType);
+  // 拉布布用专属长尖耳与普通造型区分，其余沿用 earsLayer
+  const ears = def.kind === 'labubu'
+    ? labubuEarsLayer(fur, furShade, earInner)
+    : earsLayer(fur, furShade, earInner, def.earType);
   const spots = def.spots ? spotsLayer(furShade) : '';
   const features = faceFeaturesLayer(def.kind);
+  // 萌可的长发分后发与刘海两层：后发披在身后，刘海盖在额头且位于眼睛之上
+  const isMengke = def.kind === 'mengke';
+  const isLabubu = def.kind === 'labubu';
+  const backHair = isMengke ? mengkeBackHairLayer(fur, furShade) : '';
+  const frontHair = isMengke ? mengkeFrontHairLayer(fur, furShade) : '';
+  // 拉布布有专属大牙，跳过默认的小鼻子小嘴，避免与咧嘴笑重叠
+  const defaultMouth = isLabubu ? '' : `
+      <path d="M63 80 Q70 86 77 80 Q70 78 63 80 Z" fill="#F27A8D"/>
+      <path d="M70 85 Q64 92 58 86 M70 85 Q76 92 82 86" fill="none" stroke="#B77C7C" stroke-width="2.2" stroke-linecap="round"/>`;
   return wrap('0 0 140 175', `
     <defs>
       <filter id="${shadowId}" x="-30%" y="-30%" width="160%" height="170%">
@@ -272,21 +330,22 @@ export function rabbitSvg(
       <ellipse cx="91" cy="153" rx="18" ry="10" fill="${fur}"/>
       ${shoes}
       <ellipse cx="70" cy="122" rx="34" ry="37" fill="url(#${bodyId})"/>
+      ${backHair}
       ${pants}
       ${skirt}
       ${braid}
       ${ears}
       ${clothes}
-      <circle cx="70" cy="75" r="38" fill="url(#${bodyId})"/>
+      <circle cx="70" cy="75" r="${isLabubu ? 44 : 38}" fill="url(#${bodyId})"/>
       ${spots}
+      ${frontHair}
       ${hairpin}
       ${necklace}
       ${eye}
       ${features}
       <ellipse cx="45" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
       <ellipse cx="95" cy="84" rx="7.5" ry="4.5" fill="#FF9BB0" opacity="0.7"/>
-      <path d="M63 80 Q70 86 77 80 Q70 78 63 80 Z" fill="#F27A8D"/>
-      <path d="M70 85 Q64 92 58 86 M70 85 Q76 92 82 86" fill="none" stroke="#B77C7C" stroke-width="2.2" stroke-linecap="round"/>
+      ${defaultMouth}
       ${glasses}
       <ellipse cx="52" cy="119" rx="8" ry="14" transform="rotate(12 52 119)" fill="${fur}"/>
       <ellipse cx="88" cy="119" rx="8" ry="14" transform="rotate(-12 88 119)" fill="${fur}"/>

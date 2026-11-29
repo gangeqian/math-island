@@ -287,6 +287,8 @@ export function applyLevelCompletion(
   // 答题金币已实时发放，这里只扣回答错惩罚；惩罚上限是本关答题所得，不伤历史金币
   record.totalCoins = Math.max(0, record.totalCoins - summary.coinPenalty);
   record.totalCarrots += summary.carrots.count;
+  // 累计值只增不减，即使余额被购买扣低，宝箱里程碑也不会倒退
+  record.lifetimeCarrots += summary.carrots.count;
   record.totalActiveAnswerMs += Math.max(0, activeAnswerMs);
   record.validSubmissionCount += Math.max(0, submissionCount);
   record.lastChallengeId = summary.challengeId;

@@ -33,25 +33,52 @@ import {
 const rng = () => new SeededRandom(20261127);
 
 describe('兔子造型', () => {
-  it('五款基本造型开局全解锁，六款小动物造型需购买', () => {
-    expect(RABBIT_STYLES).toHaveLength(11);
+  it('五款基本造型开局全解锁，八款小动物造型需购买', () => {
+    expect(RABBIT_STYLES).toHaveLength(13);
     expect(BASIC_STYLE_IDS).toEqual(['snow', 'cream', 'tea', 'gray', 'milk']);
     expect(RABBIT_STYLES.filter((style) => style.basic)).toHaveLength(5);
-    expect(RABBIT_STYLES.filter((style) => !style.basic)).toHaveLength(6);
+    expect(RABBIT_STYLES.filter((style) => !style.basic)).toHaveLength(8);
     const names = BASIC_STYLE_IDS.map((id) => styleById(id).name);
     expect(names).toEqual(['白雪垂耳', '奶油圆耳', '茶色长耳', '灰色小绒', '奶茶斑点']);
   });
 
-  it('六款购买造型价格阶梯递增，金币与胡萝卜各自不同', () => {
+  it('购买造型价格阶梯递增，拉布布与爱心萌可并列最高档位', () => {
     const paid = RABBIT_STYLES.filter((style) => !style.basic);
     const coins = paid.map((style) => style.priceCoins);
     const carrots = paid.map((style) => style.priceCarrots);
-    expect(coins).toEqual([400, 750, 1250, 1750, 2500, 4000]);
-    expect(carrots).toEqual([80, 130, 220, 300, 440, 750]);
-    for (let i = 1; i < coins.length; i += 1) {
+    expect(coins).toEqual([400, 750, 1250, 1750, 2500, 4000, 4000, 4000]);
+    expect(carrots).toEqual([80, 130, 220, 300, 440, 750, 750, 750]);
+    for (let i = 1; i < 6; i += 1) {
       expect(coins[i]).toBeGreaterThan(coins[i - 1]);
       expect(carrots[i]).toBeGreaterThan(carrots[i - 1]);
     }
+    expect(styleById('labubu').priceCoins).toBe(4000);
+    expect(styleById('labubu').priceCarrots).toBe(750);
+    expect(styleById('mengke').priceCoins).toBe(4000);
+    expect(styleById('mengke').priceCarrots).toBe(750);
+  });
+
+  it('拉布布渲染长尖耳、大牙与标志性大头', () => {
+    const labubu = rabbitSvg('idle', {}, 'labubu');
+    const snow = rabbitSvg('idle', {}, 'snow');
+    expect(labubu).toContain('class="labubu-ear"');
+    expect(labubu).toContain('class="face-feature labubu-face"');
+    expect(labubu).toContain('#B9C9A6');
+    expect(labubu).toContain('r="44"');
+    expect(labubu).not.toContain('M63 80 Q70 86'); // 跳过默认小鼻子
+    expect(snow).not.toContain('class="labubu-ear"');
+    expect(snow).not.toContain('r="44"');
+  });
+
+  it('爱心萌可渲染长发、刘海与额头爱心', () => {
+    const mengke = rabbitSvg('idle', {}, 'mengke');
+    const snow = rabbitSvg('idle', {}, 'snow');
+    expect(mengke).toContain('class="mengke-hair mengke-hair-back"');
+    expect(mengke).toContain('class="mengke-hair mengke-hair-front"');
+    expect(mengke).toContain('class="face-feature mengke-face"');
+    expect(mengke).toContain('#FF5C8A'); // 额头爱心
+    expect(mengke).toContain('#FFC9DD'); // 粉色发色
+    expect(snow).not.toContain('mengke-hair');
   });
 
   it('基本款恒可用，购买款买前锁定、买后解锁', () => {

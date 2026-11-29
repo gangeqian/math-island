@@ -45,6 +45,7 @@ import {
   type LevelSummary,
 } from '../services/rewards';
 import {
+  CARROTS_PER_CHEST,
   equipOption,
   generateChestOptions,
   ownedKey,
@@ -214,7 +215,7 @@ export class GameManager {
     this.render(view);
   }
 
-  /** 换造型：五款基本款免费切换，六款小动物造型购买解锁后可选 */
+  /** 换造型：五款基本款免费切换，八款小动物造型购买解锁后可选 */
   private showStyle(): void {
     if (!this.machine.transition('STYLE_SELECT')) return;
     trackPage('/style');
@@ -305,6 +306,12 @@ export class GameManager {
       },
       onQuestionCount: (count) => {
         this.record.questionCount = count;
+        saveRecord(this.record);
+        this.audio.play('click');
+        this.render(this.buildLevelSelect());
+      },
+      onTimerToggle: (enabled) => {
+        this.record.timerEnabled = enabled;
         saveRecord(this.record);
         this.audio.play('click');
         this.render(this.buildLevelSelect());
@@ -533,6 +540,7 @@ export class GameManager {
     this.panel = new QuestionPanel(question, {
       onAnswer: (value, button) => this.handleAnswer(value, button),
       onTimeout: () => this.handleTimeout(),
+      timerEnabled: this.record.timerEnabled,
     });
     wrap.replaceChildren(this.panel.element);
     this.gameView.classList.remove('has-hint');
@@ -855,7 +863,7 @@ export class GameManager {
       this.practicePoint ? '再练一组' : undefined,
       this.record.totalCarrots,
       this.newChestsThisLevel,
-      pendingChestCount(this.record.totalCarrots, this.record.openedChests),
+      pendingChestCount(this.record.totalCarrots),
       this.record.outfit,
       this.newAnimalThisLevel,
       this.record.correctStreak,
@@ -870,7 +878,7 @@ export class GameManager {
 
   /** 打开皮肤宝箱：记录来源，生成 6 件随机饰品，进入宝箱状态 */
   private openChest(from: 'menu' | 'result'): void {
-    if (pendingChestCount(this.record.totalCarrots, this.record.openedChests) <= 0) return;
+    if (pendingChestCount(this.record.totalCarrots) <= 0) return;
     if (!this.machine.transition('CHEST_OPEN')) return;
     this.chestReturn = from;
     this.audio.play('chest');
@@ -879,14 +887,14 @@ export class GameManager {
 
   private renderChestView(): void {
     const options = generateChestOptions(defaultRandom);
-    const pendingAfter = pendingChestCount(this.record.totalCarrots, this.record.openedChests);
+    const pendingAfter = pendingChestCount(this.record.totalCarrots);
     this.render(renderChestPanel(options, pendingAfter, {
       onChoose: (option: ChestOption) => this.chooseChestOption(option),
       onBack: () => this.closeChest(),
     }));
   }
 
-  /** 选中一件饰品：穿戴到对应部位（同部位自动替换），记入衣橱，消耗一个宝箱 */
+  /** 选中一件饰品：穿戴到对应部位（同部位自动替换），记入衣橱，扣 100 根胡萝卜兑换一个宝箱 */
   private chooseChestOption(option: ChestOption): void {
     this.record.outfit = equipOption(this.record.outfit, option);
     const key = ownedKey(option);
@@ -897,11 +905,14 @@ export class GameManager {
         label: option.label,
       });
     }
+    // 余额兑换制：开一个宝箱扣 100 根胡萝卜，已开次数仅作统计
+    this.record.totalCarrots = Math.max(0, this.record.totalCarrots - CARROTS_PER_CHEST);
     this.record.openedChests += 1;
     saveRecord(this.record);
     this.audio.play('correct');
+    this.bus.emit('carrotsChanged', this.record.totalCarrots);
 
-    if (pendingChestCount(this.record.totalCarrots, this.record.openedChests) > 0) {
+    if (pendingChestCount(this.record.totalCarrots) > 0) {
       this.renderChestView();
       return;
     }

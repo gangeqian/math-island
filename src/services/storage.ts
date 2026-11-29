@@ -7,11 +7,12 @@ import type {
   RewardSnapshot,
 } from '../core/types';
 import { ALL_KNOWLEDGE_POINTS } from '../math/statistics';
+import { CARROTS_PER_CHEST } from './chest';
 import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES, isBasicStyle } from './customization';
 
 const STORAGE_KEY = 'number-adventure-save';
-/** V1.8 存档版本。新增已解锁造型列表与答错惩罚，旧档缺字段时补安全默认值。 */
-export const SAVE_VERSION = 7;
+/** V1.12.0 存档版本。宝箱改为按当前余额兑换，lifetimeCarrots 仅作累计获得统计。 */
+export const SAVE_VERSION = 10;
 
 export function createEmptyRecord(): LearningRecord {
   const knowledgeStats = {} as LearningRecord['knowledgeStats'];
@@ -22,6 +23,7 @@ export function createEmptyRecord(): LearningRecord {
     version: SAVE_VERSION,
     totalCoins: 0,
     totalCarrots: 0,
+    lifetimeCarrots: 0,
     openedChests: 0,
     rabbitStyle: 'snow',
     unlockedStyles: [],
@@ -42,6 +44,8 @@ export function createEmptyRecord(): LearningRecord {
     bestStars: {},
     currentDifficulty: 1 as DifficultyLevel,
     questionCount: 10,
+    // 倒计时默认关闭，家长可在选关页开启
+    timerEnabled: false,
     soundEnabled: true,
     reducedMotion: false,
     totalQuestions: 0,
@@ -150,13 +154,25 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
       }
     }
   }
+  const totalCarrots = safeNumber(parsed.totalCarrots);
+  // V1.2 及以后才有宝箱概念；旧版本没有字段时保持 0，不按历史胡萝卜补发
+  const openedChests = hasChestData ? Math.max(0, Math.floor(safeNumber(parsed.openedChests))) : 0;
+  /*
+   * 宝箱自 V1.12.0 起按当前余额 totalCarrots 兑换，lifetimeCarrots 只作为「历史累计获得」统计保留，
+   * 不再参与宝箱判定。迁移仍给它设两条下界（不低于余额、不低于已开箱数 × 每箱数量），
+   * 让旧档的累计统计保持合理，同时不误伤正常存档。
+   */
+  const savedLifetime = typeof parsed.lifetimeCarrots === 'number' && Number.isFinite(parsed.lifetimeCarrots)
+    ? Math.max(0, parsed.lifetimeCarrots)
+    : totalCarrots;
+  const lifetimeCarrots = Math.max(savedLifetime, totalCarrots, openedChests * CARROTS_PER_CHEST);
   return {
     ...empty,
     version: SAVE_VERSION,
     totalCoins: safeNumber(parsed.totalCoins),
-    totalCarrots: safeNumber(parsed.totalCarrots),
-    // V1.2 及以后才有宝箱概念；旧版本没有字段时保持 0，不按历史胡萝卜补发
-    openedChests: hasChestData ? Math.max(0, Math.floor(safeNumber(parsed.openedChests))) : 0,
+    totalCarrots,
+    lifetimeCarrots,
+    openedChests,
     rabbitStyle: safeStyle(parsed.rabbitStyle),
     unlockedStyles: safeUnlockedStyles(parsed.unlockedStyles, safeStyle(parsed.rabbitStyle)),
     outfit: hasChestData && isPlainObject(parsed.outfit) ? (parsed.outfit as LearningRecord['outfit']) : {},
@@ -182,6 +198,8 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
       : {},
     currentDifficulty: (Math.min(8, Math.max(1, Math.floor(safeNumber(parsed.currentDifficulty, 1))) || 1)) as DifficultyLevel,
     questionCount: parsed.questionCount === 5 ? 5 : 10,
+    // 旧档没有倒计时字段，迁移后保持默认关闭，不突然给孩子加限时
+    timerEnabled: typeof parsed.timerEnabled === 'boolean' ? parsed.timerEnabled : false,
     soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
     reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : false,
     totalQuestions: Math.max(0, Math.floor(safeNumber(parsed.totalQuestions))),

@@ -15,6 +15,7 @@ import {
   CARROT_PENALTY_PER_WRONG,
 } from '../../src/services/rewards';
 import { SeededRandom } from '../../src/math/random';
+import { buyStyle } from '../../src/services/customization';
 import { clearRecord, createEmptyRecord, loadRecord, migrateRecord, saveRecord, SAVE_VERSION } from '../../src/services/storage';
 import {
   ACCESSORY_COLORS,
@@ -316,20 +317,28 @@ describe('皮肤宝箱里程碑', () => {
     expect(treasureChestCount(108) - treasureChestCount(100)).toBe(0);
   });
 
-  it('待开启宝箱数等于获得数减已开启数，不会为负', () => {
-    expect(pendingChestCount(250, 1)).toBe(1);
-    expect(pendingChestCount(250, 0)).toBe(2);
-    expect(pendingChestCount(250, 5)).toBe(0);
+  it('可兑换宝箱数按当前余额算，每满 100 一个', () => {
+    expect(pendingChestCount(250)).toBe(2);
+    expect(pendingChestCount(99)).toBe(0);
+    expect(pendingChestCount(100)).toBe(1);
+    expect(pendingChestCount(0)).toBe(0);
   });
 
-  it('刷新后未选择的宝箱仍处于待选择状态', () => {
+  it('余额兑换制下已开次数不再抵扣，余额决定可开数', () => {
+    // 余额 200 且已开 1 个，仍可开 2 个（因为开箱已扣过余额）
+    expect(pendingChestCount(200, 1)).toBe(2);
+    // 旧调用点传后代兼容参数不影响判定
+    expect(pendingChestCount(200, 5)).toBe(2);
+  });
+
+  it('刷新后可兑换宝箱数仍随余额保持', () => {
     store.clear();
     const record = createEmptyRecord();
     record.totalCarrots = 200;
     record.openedChests = 1;
     saveRecord(record);
     const loaded = loadRecord();
-    expect(pendingChestCount(loaded.totalCarrots, loaded.openedChests)).toBe(1);
+    expect(pendingChestCount(loaded.totalCarrots)).toBe(2);
   });
 
   it('进度百分比在 0 到 100 之间', () => {
@@ -408,7 +417,22 @@ describe('饰品选择与穿戴', () => {
 describe('本地存档与迁移', () => {
   it('新存档版本号为 V1.8', () => {
     expect(createEmptyRecord().version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBe(10);
+  });
+
+  it('倒计时默认关闭，开启状态可被存档持久化', () => {
+    const record = createEmptyRecord();
+    expect(record.timerEnabled).toBe(false);
+    record.timerEnabled = true;
+    saveRecord(record);
+    expect(loadRecord().timerEnabled).toBe(true);
+  });
+
+  it('旧档没有倒计时字段时迁移后保持关闭', () => {
+    const legacy = createEmptyRecord();
+    delete (legacy as Partial<typeof legacy>).timerEnabled;
+    const loaded = migrateRecord(legacy as unknown as Record<string, unknown>);
+    expect(loaded.timerEnabled).toBe(false);
   });
 
   it('保存后重新读取可恢复学习记录', () => {
@@ -460,7 +484,7 @@ describe('本地存档与迁移', () => {
     }];
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(7);
+    expect(loaded.version).toBe(10);
     expect(loaded.totalCarrots).toBe(250);
     expect(loaded.openedChests).toBe(2);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
@@ -489,7 +513,7 @@ describe('本地存档与迁移', () => {
     delete (legacy as Partial<typeof legacy>).eatenFruitCount;
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(7);
+    expect(loaded.version).toBe(10);
     expect(loaded.totalCoins).toBe(320);
     expect(loaded.totalCarrots).toBe(180);
     expect(loaded.rabbitStyle).toBe('snow');
@@ -603,5 +627,60 @@ describe('New Styles 存档迁移', () => {
     legacy.unlockedStyles = ['snow', 'fox', 'not-a-style', 'fox', 'tiger'] as never;
     const loaded = migrateRecord(legacy as unknown as Record<string, unknown>);
     expect(loaded.unlockedStyles).toEqual(['fox', 'tiger']);
+  });
+});
+
+describe('宝箱按余额兑换（回归）', () => {
+  it('通关累加余额与累计值，可开宝箱数与当前余额一致', () => {
+    const record = createEmptyRecord();
+    // 模拟两次通关各得 100 根胡萝卜
+    for (let i = 0; i < 2; i += 1) {
+      record.totalCarrots += 100;
+      record.lifetimeCarrots += 100;
+    }
+    expect(record.totalCarrots).toBe(200);
+    expect(record.lifetimeCarrots).toBe(200);
+    expect(pendingChestCount(record.totalCarrots)).toBe(2);
+
+    // 用胡萝卜买小熊（80 根），余额降到 120，只能开 1 个宝箱
+    expect(buyStyle(record, 'bear', 'carrots').ok).toBe(true);
+    expect(record.totalCarrots).toBe(120);
+    expect(record.lifetimeCarrots).toBe(200);
+    expect(pendingChestCount(record.totalCarrots)).toBe(1);
+  });
+
+  it('余额被扣到 100 以下时可开宝箱归零', () => {
+    const record = createEmptyRecord();
+    record.totalCarrots = 100;
+    record.lifetimeCarrots = 100;
+    // 买造型花掉 80，余额只剩 20
+    expect(buyStyle(record, 'bear', 'carrots').ok).toBe(true);
+    expect(record.totalCarrots).toBe(20);
+    // 余额兑换制：余额不足 100 就没有宝箱，距离下一个还差 80
+    expect(pendingChestCount(record.totalCarrots)).toBe(0);
+    expect(carrotsToNextChest(record.totalCarrots)).toBe(80);
+  });
+
+  it('applyLevelCompletion 只增累计值，重复结算不重复累加', () => {
+    const record = createEmptyRecord();
+    const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
+    const summary = summarizeLevel(record, 4, 1, attempts, 'life-1', 0, 5, { next: () => 0.999999 });
+    const carrots = summary.carrots.count;
+    applyLevelCompletion(record, 4, 1, summary, 0, 5);
+    expect(record.totalCarrots).toBe(carrots);
+    expect(record.lifetimeCarrots).toBe(carrots);
+    // 重复结算幂等，两个字段都不再变化
+    applyLevelCompletion(record, 4, 1, summary, 0, 5);
+    expect(record.totalCarrots).toBe(carrots);
+    expect(record.lifetimeCarrots).toBe(carrots);
+  });
+
+  it('旧档迁移用当前余额回填累计值，宝箱进度不在升级后归零', () => {
+    const legacy = createEmptyRecord();
+    delete (legacy as Partial<typeof legacy>).lifetimeCarrots;
+    legacy.totalCarrots = 150;
+    const loaded = migrateRecord(legacy as unknown as Record<string, unknown>);
+    expect(loaded.lifetimeCarrots).toBe(150);
+    expect(treasureChestCount(loaded.lifetimeCarrots)).toBe(1);
   });
 });

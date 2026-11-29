@@ -2,10 +2,11 @@ export type DifficultyLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type Operator = '+' | '-';
 
-/** 小兔子造型：前五款是免费基本款，后六款是需用金币或胡萝卜购买的小动物造型 */
+/** 小兔子造型：前五款是免费基本款，后八款是需用金币或胡萝卜购买的小动物造型 */
 export type RabbitStyle =
   | 'snow' | 'cream' | 'tea' | 'gray' | 'milk'
-  | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn';
+  | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn'
+  | 'labubu' | 'mengke';
 
 /** 购买造型时使用的货币 */
 export type PurchaseCurrency = 'coins' | 'carrots';
@@ -170,7 +171,10 @@ export interface KnowledgeStat {
 export interface LearningRecord {
   version: number;
   totalCoins: number;
+  /** 当前胡萝卜余额，买造型会扣减；宝箱进度不看这个字段 */
   totalCarrots: number;
+  /** 累计获得的胡萝卜总量，只增不减，专用于宝箱里程碑判定 */
+  lifetimeCarrots: number;
   /** 已开启的宝箱数，累计胡萝卜每满 100 根可开一个 */
   openedChests: number;
   /** 兔子当前造型，五款基本款全解锁，购买款需先解锁 */
@@ -207,6 +211,8 @@ export interface LearningRecord {
   bestStars: Record<string, number>;
   currentDifficulty: DifficultyLevel;
   questionCount: 5 | 10;
+  /** 是否开启每题倒计时，默认关闭；关闭后不限时也不会触发超时惩罚 */
+  timerEnabled: boolean;
   soundEnabled: boolean;
   reducedMotion: boolean;
   totalQuestions: number;
