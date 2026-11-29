@@ -156,10 +156,17 @@ export const DIFFICULTIES: LevelConfig[] = [
   },
   {
     level: 19,
+    name: '简单三数四则',
+    shortName: '简单四则',
+    description: '三个数加减乘除混合，乘数除数都不超过 10',
+    example: '3 + 4 × 5 或 24 ÷ 6 + 8',
+  },
+  {
+    level: 20,
     name: '四则混合挑战',
     shortName: '四则混合',
-    description: '加减乘除混合，先算乘除',
-    example: '3 + 4 × 5 或 8 × 6 - 12',
+    description: '加减乘除混合，数字更大，先算乘除',
+    example: '8 × 6 - 12 或 7 + 9 × 4',
   },
 ];
 
@@ -193,7 +200,8 @@ export const EFFORT_TIER_BY_LEVEL: Record<DifficultyLevel, EffortTier> = {
   16: 6,  // 乘法加减混合
   17: 7,  // 100 以内除法，逆向思考
   18: 7,  // 乘除混合，两步运算
-  19: 8,  // 四则混合挑战
+  19: 7,  // 简单三数四则，乘数除数不超过 10，先乘除后加减
+  20: 8,  // 四则混合挑战，数字更大
 };
 
 export function effortTierFor(level: DifficultyLevel): EffortTier {
@@ -229,6 +237,7 @@ export function getKnowledgeLabel(point: KnowledgePoint): string {
     mulAddSub100: '乘法加减混合',
     div100: '100以内除法',
     mulDiv: '乘除混合',
+    mixSimple: '简单三数四则',
     mix200: '四则混合运算',
   };
   return labels[point];
@@ -499,6 +508,98 @@ function planMix200(rng: RandomSource): OperandPlan {
   };
 }
 
+/**
+ * 简单四则的运算对：乘法的两个因子都不超过 10，除法的除数与商都不超过 10，
+ * 加减数不超过 100。除法用「除数×商」回推被除数，保证整除。
+ */
+function planSimplePair(op: Operator, rng: RandomSource): { x: number; y: number; result: number } | null {
+  if (op === '+') {
+    const x = randomInt(rng, 1, 90);
+    const y = randomInt(rng, 1, 100 - x);
+    return { x, y, result: x + y };
+  }
+  if (op === '-') {
+    const x = randomInt(rng, 2, 100);
+    const y = randomInt(rng, 1, x - 1);
+    return { x, y, result: x - y };
+  }
+  if (op === '×') {
+    const x = randomInt(rng, 2, 10);
+    const y = randomInt(rng, 2, 10);
+    return { x, y, result: x * y };
+  }
+  const y = randomInt(rng, 2, 10);
+  const result = randomInt(rng, 2, 10);
+  const x = y * result;
+  if (x > 100) return null;
+  return { x, y, result };
+}
+
+/**
+ * 简单三数四则混合：先乘除后加减，乘数不超过 10、除数不超过 10，结果 1～100。
+ * 三数里至少含一个乘或除，避免退化成普通连加减。
+ */
+function planMixSimple(rng: RandomSource): OperandPlan {
+  const ops: Operator[] = ['+', '-', '×', '÷'];
+  for (let attempt = 0; attempt < 2000; attempt += 1) {
+    const op1 = pickOne(rng, ops);
+    const op2 = pickOne(rng, ops);
+    // 必须含乘法或除法，否则退化为普通连加减，交给更低关卡
+    if (!isHighPriority(op1) && !isHighPriority(op2)) continue;
+    // 先算后两个数：第一个是低优先级、第二个是高优先级
+    const firstPairOnRight = !isHighPriority(op1) && isHighPriority(op2);
+    if (firstPairOnRight) {
+      const pair = planSimplePair(op2, rng);
+      if (!pair) continue;
+      const mid = pair.result;
+      const b = pair.x;
+      const c = pair.y;
+      if (mid >= 100) continue;
+      if (op1 === '-' && mid >= 100) continue;
+      const a = op1 === '+'
+        ? randomInt(rng, 1, 100 - mid)
+        : randomInt(rng, mid + 1, 100);
+      const ev = evaluateTwoSteps(a, op1, b, op2, c);
+      if (!Number.isInteger(ev.answer) || ev.answer < 1 || ev.answer > 100 || ev.firstResult < 1) continue;
+      return { a, b, operandC: c, operator: op1, operator2: op2, knowledgePoint: 'mixSimple', ...pickEval(ev) };
+    }
+    // 其余情况从左到右先算前两个数
+    const pair = planSimplePair(op1, rng);
+    if (!pair) continue;
+    const a = pair.x;
+    const b = pair.y;
+    const mid = pair.result;
+    let c: number;
+    if (op2 === '+') {
+      if (mid >= 100) continue;
+      c = randomInt(rng, 1, 100 - mid);
+    } else if (op2 === '-') {
+      if (mid < 2) continue;
+      c = randomInt(rng, 1, mid - 1);
+    } else if (op2 === '×') {
+      // mid 也是乘数，必须不超过 10
+      if (mid > 10) continue;
+      c = randomInt(rng, 2, 10);
+    } else {
+      // 除数不超过 10，从 mid 的不超过 10 的因数里挑
+      const factors: number[] = [];
+      for (let f = 2; f <= 10; f += 1) {
+        if (mid % f === 0) factors.push(f);
+      }
+      if (factors.length === 0) continue;
+      c = pickOne(rng, factors);
+    }
+    const ev = evaluateTwoSteps(a, op1, b, op2, c);
+    if (!Number.isInteger(ev.answer) || ev.answer < 1 || ev.answer > 100 || ev.firstResult < 1) continue;
+    return { a, b, operandC: c, operator: op1, operator2: op2, knowledgePoint: 'mixSimple', ...pickEval(ev) };
+  }
+  // 兜底：3 + 4 × 5 = 23，乘数都不超过 10
+  return {
+    a: 3, b: 4, operator: '+', operandC: 5, operator2: '×', knowledgePoint: 'mixSimple',
+    answer: 23, intermediate: 20, firstStepExpression: '4 × 5', secondStepExpression: '3 + 20',
+  };
+}
+
 function pickEval(ev: { answer: number; firstResult: number; firstExpression: string; secondExpression: string }) {
   return {
     answer: ev.answer,
@@ -549,6 +650,8 @@ export function planOperands(level: DifficultyLevel, rng: RandomSource): Operand
     case 18:
       return planMulDiv(rng);
     case 19:
+      return planMixSimple(rng);
+    case 20:
       return planMix200(rng);
   }
 }

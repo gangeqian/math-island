@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { DifficultyLevel } from '../../src/core/types';
 import { rabbitSvg, animalSvg, fruitSvg, rabbitEatingSvg } from '../../src/art/svg';
 import { createEmptyRecord } from '../../src/services/storage';
 import { SeededRandom } from '../../src/math/random';
@@ -269,13 +270,13 @@ describe('动物朋友', () => {
 
   it('门槛按认知档位递减：档 1 连对 15 题，档 8 连对 8 题', () => {
     // 认知档 1 需 15 连对、档 8 需 8 连对，中间线性递减
-    const tierRepresentatives: Record<number, 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19> = {
-      1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 13, 8: 19,
+    const tierRepresentatives: Record<number, DifficultyLevel> = {
+      1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 13, 8: 20,
     };
     expect(STREAK_THRESHOLDS[1]).toBe(15);
     expect(streakThresholdFor(1)).toBe(15);
-    expect(STREAK_THRESHOLDS[19]).toBe(8);
-    expect(streakThresholdFor(19)).toBe(8);
+    expect(STREAK_THRESHOLDS[20]).toBe(8);
+    expect(streakThresholdFor(20)).toBe(8);
     for (let tier = 2; tier <= 8; tier += 1) {
       expect(streakThresholdFor(tierRepresentatives[tier]))
         .toBeLessThan(streakThresholdFor(tierRepresentatives[tier - 1]));
@@ -313,18 +314,18 @@ describe('动物朋友', () => {
 
   it('难题门槛更低，8 连对就能认识新动物', () => {
     const record = createEmptyRecord();
-    // 第 19 关是认知档 8，门槛 8 连对；第 8 关如今是认知档 6，门槛 10
-    record.currentDifficulty = 19;
-    for (let i = 1; i < 8; i += 1) expect(registerCorrectStreak(record, 19, rng())).toBeNull();
-    expect(registerCorrectStreak(record, 19, rng())).not.toBeNull();
+    // 第 20 关是认知档 8，门槛 8 连对；第 8 关如今是认知档 6，门槛 10
+    record.currentDifficulty = 20;
+    for (let i = 1; i < 8; i += 1) expect(registerCorrectStreak(record, 20, rng())).toBeNull();
+    expect(registerCorrectStreak(record, 20, rng())).not.toBeNull();
     expect(record.unlockedAnimals).toHaveLength(1);
   });
 
   it('图鉴全满后仍认识新朋友并清零连对，河边继续增加', () => {
     const record = createEmptyRecord();
     record.unlockedAnimals = ANIMALS.map((animal) => animal.id);
-    for (let i = 1; i < 8; i += 1) expect(registerCorrectStreak(record, 19, rng())).toBeNull();
-    const got = registerCorrectStreak(record, 19, rng());
+    for (let i = 1; i < 8; i += 1) expect(registerCorrectStreak(record, 20, rng())).toBeNull();
+    const got = registerCorrectStreak(record, 20, rng());
     expect(got).not.toBeNull();
     expect(record.correctStreak).toBe(0);
     expect(record.unlockedAnimals).toHaveLength(ANIMALS.length);

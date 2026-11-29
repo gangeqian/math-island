@@ -14,7 +14,7 @@ const TIME_BY_TIER: Record<EffortTier, number> = {
 };
 
 export const QUESTION_TIME_LIMITS: Record<DifficultyLevel, number> = Object.fromEntries(
-  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as DifficultyLevel[])
+  ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as DifficultyLevel[])
     .map((level) => [level, TIME_BY_TIER[effortTierFor(level)]]),
 ) as Record<DifficultyLevel, number>;
 

@@ -70,7 +70,7 @@ export const EFFORT_REWARD_MATRIX: Record<EffortTier, Record<SpeedTier, CarrotRa
 /** 关卡实际使用的奖励矩阵，按关卡的认知档位查表；对外接口保持 level 索引不变 */
 export const REWARD_MATRIX: Record<DifficultyLevel, Record<SpeedTier, CarrotRange>> =
   Object.fromEntries(
-    ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] as DifficultyLevel[])
+    ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as DifficultyLevel[])
       .map((level) => [level, EFFORT_REWARD_MATRIX[effortTierFor(level)]]),
   ) as Record<DifficultyLevel, Record<SpeedTier, CarrotRange>>;
 
@@ -118,7 +118,7 @@ export function validateRewardMatrix(): boolean {
     }
   }
   // 关卡必须引用自身认知档位的区间
-  const levels = Array.from({ length: 19 }, (_, i) => (i + 1) as DifficultyLevel);
+  const levels = Array.from({ length: 20 }, (_, i) => (i + 1) as DifficultyLevel);
   for (const level of levels) {
     const expected = EFFORT_REWARD_MATRIX[effortTierFor(level)];
     for (const tier of SPEED_TIERS) {

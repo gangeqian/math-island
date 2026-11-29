@@ -7,12 +7,12 @@ import { generateQuestions, createQuestion } from '../../src/math/question-gener
 import { SeededRandom } from '../../src/math/random';
 import { accuracyPercent, evaluateStars } from '../../src/math/statistics';
 
-const LEVELS: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+const LEVELS: DifficultyLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
 import { applyOperator, evaluateTwoSteps } from '../../src/math/evaluate';
 
 const CHAIN_POINTS = ['chain10', 'chain20', 'chain40', 'chain100'];
-const TWO_STEP_POINTS = ['mulAddSub100', 'mulDiv', 'mix200'];
+const TWO_STEP_POINTS = ['mulAddSub100', 'mulDiv', 'mixSimple', 'mix200'];
 
 function checkLevelRule(question: Question): void {
   const {
@@ -198,7 +198,7 @@ describe('数学引擎 - 出题规则', () => {
   });
 
   it('不同难度的配置完整', () => {
-    expect(DIFFICULTIES).toHaveLength(19);
+    expect(DIFFICULTIES).toHaveLength(20);
     for (const difficulty of DIFFICULTIES) {
       expect(difficulty.name.length).toBeGreaterThan(0);
       expect(difficulty.example.length).toBeGreaterThan(0);
@@ -340,7 +340,7 @@ describe('通用四则求值', () => {
   });
 });
 
-describe('进阶关卡 9～19', () => {
+describe('进阶关卡 9～20', () => {
   const RANGES: Record<number, { maxOperand: number; maxAnswer: number }> = {
     9: { maxOperand: 30, maxAnswer: 30 },
     10: { maxOperand: 50, maxAnswer: 50 },
@@ -426,10 +426,47 @@ describe('进阶关卡 9～19', () => {
     }
   });
 
-  it('四则混合：先乘除后加减，答案 1～200，全部为正整数', () => {
+  it('简单三数四则（第 19 关）：先乘除后加减，乘数除数不超过 10，答案 1～100', () => {
     const rng = new SeededRandom(7777);
     for (let i = 0; i < 3000; i += 1) {
       const q = createQuestion(19, rng);
+      expect(q.knowledgePoint).toBe('mixSimple');
+      expect(['×', '÷']).toContain(q.operator === '×' || q.operator === '÷' ? q.operator : q.operator2);
+      const ev = evaluateTwoSteps(q.operandA, q.operator, q.operandB, q.operator2!, q.operandC!);
+      expect(q.answer).toBe(ev.answer);
+      expect(Number.isInteger(q.answer)).toBe(true);
+      expect(q.answer).toBeGreaterThanOrEqual(1);
+      expect(q.answer).toBeLessThanOrEqual(100);
+      expect(q.intermediate).toBeGreaterThanOrEqual(1);
+      expect(q.operandC).toBeGreaterThanOrEqual(1);
+      const op1Low = q.operator === '+' || q.operator === '-';
+      // 乘法因子不超过 10（注意 intermediate 可能是乘积，不是因子）
+      if (q.operator === '×') {
+        expect(q.operandA).toBeLessThanOrEqual(10);
+        expect(q.operandB).toBeLessThanOrEqual(10);
+      }
+      if (q.operator2 === '×') {
+        if (op1Low) {
+          // 先算后两个数：b、c 是乘数
+          expect(q.operandB).toBeLessThanOrEqual(10);
+          expect(q.operandC!).toBeLessThanOrEqual(10);
+        } else {
+          // 从左到右：intermediate、c 是乘数
+          expect(q.intermediate!).toBeLessThanOrEqual(10);
+          expect(q.operandC!).toBeLessThanOrEqual(10);
+        }
+      }
+      // 除法除数不超过 10
+      if (q.operator === '÷') expect(q.operandB).toBeLessThanOrEqual(10);
+      if (q.operator2 === '÷') expect(q.operandC!).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('四则混合（第 20 关）：先乘除后加减，答案 1～200，全部为正整数', () => {
+    const rng = new SeededRandom(8888);
+    for (let i = 0; i < 3000; i += 1) {
+      const q = createQuestion(20, rng);
+      expect(q.knowledgePoint).toBe('mix200');
       const ev = evaluateTwoSteps(q.operandA, q.operator, q.operandB, q.operator2!, q.operandC!);
       expect(q.answer).toBe(ev.answer);
       expect(Number.isInteger(q.answer)).toBe(true);
@@ -441,7 +478,7 @@ describe('进阶关卡 9～19', () => {
   });
 
   it('进阶关卡不出现 0，且两级混合题提示为两步链条', () => {
-    for (const level of [16, 18, 19]) {
+    for (const level of [16, 18, 19, 20]) {
       const rng = new SeededRandom(level * 999 + 1);
       for (let i = 0; i < 1000; i += 1) {
         const q = createQuestion(level as DifficultyLevel, rng);
@@ -453,23 +490,25 @@ describe('进阶关卡 9～19', () => {
     }
   });
 
-  it('四则混合提示的两步表达式与真实计算顺序一致', () => {
-    const rng = new SeededRandom(19 * 31 + 9);
-    // 找到一道「先算后两个数」的题（第一个是加减、第二个是乘除）
-    let checked = 0;
-    for (let i = 0; i < 5000 && checked < 50; i += 1) {
-      const q = createQuestion(19, rng);
-      const rightFirst = !['×', '÷'].includes(q.operator) && ['×', '÷'].includes(q.operator2!);
-      if (!rightFirst) continue;
-      checked += 1;
-      const steps = q.hint.visual.chain!.steps;
-      expect(steps[0].expression).toBe(`${q.operandB} ${q.operator2} ${q.operandC}`);
-      expect(steps[1].expression).toBe(`${q.operandA} ${q.operator} ${q.intermediate}`);
-      expect(steps[0].result).toBe(q.intermediate);
-      expect(steps[1].result).toBe(q.answer);
-      // 提示文字里的第二步也必须是正确表达式，不能是中间结果重复乘除
-      expect(q.hint.steps[1]).toContain(`${q.operandA} ${q.operator} ${q.intermediate}`);
+  it('简单四则与四则混合提示的两步表达式与真实计算顺序一致', () => {
+    for (const level of [19, 20] as const) {
+      const rng = new SeededRandom(level * 31 + 9);
+      // 找到一道「先算后两个数」的题（第一个是加减、第二个是乘除）
+      let checked = 0;
+      for (let i = 0; i < 5000 && checked < 50; i += 1) {
+        const q = createQuestion(level, rng);
+        const rightFirst = !['×', '÷'].includes(q.operator) && ['×', '÷'].includes(q.operator2!);
+        if (!rightFirst) continue;
+        checked += 1;
+        const steps = q.hint.visual.chain!.steps;
+        expect(steps[0].expression).toBe(`${q.operandB} ${q.operator2} ${q.operandC}`);
+        expect(steps[1].expression).toBe(`${q.operandA} ${q.operator} ${q.intermediate}`);
+        expect(steps[0].result).toBe(q.intermediate);
+        expect(steps[1].result).toBe(q.answer);
+        // 提示文字里的第二步也必须是正确表达式，不能是中间结果重复乘除
+        expect(q.hint.steps[1]).toContain(`${q.operandA} ${q.operator} ${q.intermediate}`);
+      }
+      expect(checked).toBeGreaterThan(0);
     }
-    expect(checked).toBeGreaterThan(0);
   });
 });

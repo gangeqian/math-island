@@ -29,7 +29,8 @@ export function generateHint(input: HintInput): QuestionHint {
 
   // 进阶两步题：乘法加减、乘除混合、四则混合，按真实计算顺序展示两步
   if (
-    knowledgePoint === 'mulAddSub100' || knowledgePoint === 'mulDiv' || knowledgePoint === 'mix200'
+    knowledgePoint === 'mulAddSub100' || knowledgePoint === 'mulDiv'
+    || knowledgePoint === 'mixSimple' || knowledgePoint === 'mix200'
   ) {
     const mid = intermediate ?? 0;
     const first = firstStepExpression ?? `${a} ${operator} ${b}`;

@@ -78,13 +78,13 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.16.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
   await expect(page.locator('.difficulty-tabs')).toBeVisible();
   await expect(page.locator('.stage-card')).toHaveCount(10);
-  await expect(page.locator('.difficulty-reward')).toHaveCount(19);
+  await expect(page.locator('.difficulty-reward')).toHaveCount(20);
   await expect(page.locator('.reward-pill')).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/02-levels.png`, fullPage: true });
 
@@ -146,7 +146,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
 
   await page.locator('[data-action="report"]').click();
   await expect(page.locator('.report-summary')).toBeVisible();
-  await expect(page.locator('.knowledge-row')).toHaveCount(22);
+  await expect(page.locator('.knowledge-row')).toHaveCount(23);
   await page.screenshot({ path: `${SHOTS}/06-report.png`, fullPage: true });
 
   expect(consoleErrors).toEqual([]);
@@ -180,6 +180,34 @@ test('平板横屏与手机竖屏布局无横向滚动', async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/08-portrait-game.png`, fullPage: true });
 });
 
+test('选关页切换难度/题量不跳顶，进入关卡仍回顶部', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 12, questionCount: 5 })));
+  await page.reload();
+  await page.locator('[data-action="start"]').click();
+  await expect(page.locator('.difficulty-tab')).toHaveCount(20);
+
+  // 滚到页面底部，切换题量后滚动位置应保留，不回到顶部
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(0);
+  await page.locator('.count-option[data-count="10"]').click();
+  const afterCount = await page.evaluate(() => window.scrollY);
+  expect(afterCount).toBeGreaterThan(0);
+  expect(Math.abs(afterCount - before)).toBeLessThan(80);
+
+  // 切换难度同样保留滚动位置
+  await page.locator('.difficulty-tab[data-level="20"]').click();
+  const afterLevel = await page.evaluate(() => window.scrollY);
+  expect(afterLevel).toBeGreaterThan(0);
+
+  // 真正进入某关属于新场景，应回到顶部
+  await page.locator('[data-stage="1"]').click();
+  await expect(page.locator('.question-expression')).toBeVisible();
+  const inGame = await page.evaluate(() => window.scrollY);
+  expect(inGame).toBeLessThan(40);
+});
+
 test('三数连加减关卡的题面与分步提示正常', async ({ page }) => {
   const consoleErrors: string[] = [];
   page.on('pageerror', (error) => consoleErrors.push(error.message));
@@ -188,7 +216,7 @@ test('三数连加减关卡的题面与分步提示正常', async ({ page }) => 
   await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 6, questionCount: 5 })));
   await page.reload();
   await page.locator('[data-action="start"]').click();
-  await expect(page.locator('.difficulty-tab')).toHaveCount(19);
+  await expect(page.locator('.difficulty-tab')).toHaveCount(20);
   await page.screenshot({ path: `${SHOTS}/02-levels.png`, fullPage: true });
 
   await page.locator('[data-level="8"]').click();
@@ -507,7 +535,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.16.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
@@ -908,7 +936,7 @@ test('存档码导出后可在清空的浏览器里导入还原', async ({ page 
     outfit: {}, ownedAccessories: [], rewardSnapshots: [],
   })));
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.15.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.16.0');
 
   // 进入学习记录页导出存档码
   await page.locator('[data-action="report"]').click();
@@ -947,20 +975,21 @@ test('新增进阶关卡：乘法、除法与四则混合可正常出题作答',
   await page.evaluate(() => localStorage.setItem('number-adventure-save', JSON.stringify({ version: 11, questionCount: 5 })));
   await page.reload();
 
-  // 19 个难度标签齐全
+  // 20 个难度标签齐全
   await page.locator('[data-action="start"]').click();
-  await expect(page.locator('.difficulty-tab')).toHaveCount(19);
+  await expect(page.locator('.difficulty-tab')).toHaveCount(20);
   await expect(page.locator('.difficulty-tab[data-level="19"]')).toBeVisible();
+  await expect(page.locator('.difficulty-tab[data-level="20"]')).toBeVisible();
 
-  // 逐关验证：乘法、除法、四则混合
-  for (const level of [15, 17, 19]) {
+  // 逐关验证：乘法、除法、简单四则、四则混合
+  for (const level of [15, 17, 19, 20]) {
     await page.locator(`[data-level="${level}"]`).click();
     await page.locator('[data-stage="1"]').click();
     const expression = await page.locator('.question-expression').innerText();
     expect(expression).not.toMatch(/(^|[^\d])0([^\d]|$)/);
     if (level === 15) expect(expression).toContain('×');
     if (level === 17) expect(expression).toContain('÷');
-    if (level === 19) expect(/[×÷]/.test(expression)).toBe(true);
+    if (level === 19 || level === 20) expect(/[×÷]/.test(expression)).toBe(true);
     // 用测试辅助函数按先乘除后加减算出答案，点击后能判定正确
     await clickCorrectAnswer(page);
     await expect(page.locator('.progress-text')).toHaveText('1/5', { timeout: 10_000 });

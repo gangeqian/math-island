@@ -11,8 +11,8 @@ import { CARROTS_PER_CHEST } from './chest';
 import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES, isBasicStyle } from './customization';
 
 const STORAGE_KEY = 'number-adventure-save';
-/** V1.14.0 存档版本。新增 11 个进阶关卡知识点，迁移时补齐 knowledgeStats。 */
-export const SAVE_VERSION = 11;
+/** V1.16.0 存档版本。新增简单三数四则知识点 mixSimple，迁移时补齐 knowledgeStats。 */
+export const SAVE_VERSION = 12;
 
 export function createEmptyRecord(): LearningRecord {
   const knowledgeStats = {} as LearningRecord['knowledgeStats'];

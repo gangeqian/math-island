@@ -127,7 +127,8 @@ const PRACTICE_LEVEL: Record<KnowledgePoint, DifficultyLevel> = {
   mulAddSub100: 16,
   div100: 17,
   mulDiv: 18,
-  mix200: 19,
+  mixSimple: 19,
+  mix200: 20,
 };
 
 export function generatePracticeQuestions(point: KnowledgePoint, count: number): Question[] {

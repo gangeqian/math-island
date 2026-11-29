@@ -29,7 +29,7 @@ export const ALL_KNOWLEDGE_POINTS: KnowledgePoint[] = [
   'mul6', 'mul10',
   'mulAddSub100',
   'div100', 'mulDiv',
-  'mix200',
+  'mixSimple', 'mix200',
 ];
 
 export function summarizeKnowledge(attempts: QuestionAttempt[]): KnowledgeStat[] {

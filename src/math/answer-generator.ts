@@ -10,7 +10,9 @@ export function maxValueForDifficulty(level: number): number {
   if (level === 11 || level === 13 || level === 15 || level === 17) return 100;
   if (level === 14) return 40;
   if (level === 16) return 150;
-  // level 19 四则混合，答案最高 200
+  // 第 19 关简单三数四则，结果不超过 100
+  if (level === 19) return 100;
+  // 第 20 关四则混合挑战，答案最高 200
   return 200;
 }
 

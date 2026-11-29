@@ -151,9 +151,14 @@ export class GameManager {
     this.showMenu();
   }
 
-  private render(view: HTMLElement): void {
+  /**
+   * 渲染视图。默认回到页面顶部；局部刷新（如选关页切换难度、题量、倒计时）
+   * 传 preserveScroll=true 保留当前滚动位置，避免用户又滚回顶部。
+   */
+  private render(view: HTMLElement, preserveScroll = false): void {
+    const scrollY = preserveScroll ? window.scrollY : 0;
     this.root.replaceChildren(view);
-    window.scrollTo(0, 0);
+    window.scrollTo(0, scrollY);
   }
 
   private disposeScene(): void {
@@ -300,7 +305,7 @@ export class GameManager {
         this.record.currentDifficulty = level;
         saveRecord(this.record);
         this.audio.play('click');
-        this.render(this.buildLevelSelect());
+        this.render(this.buildLevelSelect(), true);
       },
       onStage: (level, stage) => {
         this.audio.play('click');
@@ -310,13 +315,13 @@ export class GameManager {
         this.record.questionCount = count;
         saveRecord(this.record);
         this.audio.play('click');
-        this.render(this.buildLevelSelect());
+        this.render(this.buildLevelSelect(), true);
       },
       onTimerToggle: (enabled) => {
         this.record.timerEnabled = enabled;
         saveRecord(this.record);
         this.audio.play('click');
-        this.render(this.buildLevelSelect());
+        this.render(this.buildLevelSelect(), true);
       },
     });
   }

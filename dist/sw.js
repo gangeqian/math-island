@@ -2,9 +2,9 @@
  * 构建时由 vite.config.ts 注入本次构建的 ID 与带哈希资源清单。
  * 缓存名绑定构建版本，保证每次发布都会生成全新缓存并清理旧缓存。
  */
-const SW_VERSION = 'mx1krbv1-fu572k';
+const SW_VERSION = 'mx1lzhfg-skybqd';
 const CACHE_NAME = `number-adventure-${SW_VERSION}`;
-const HASHED_ASSETS = ["./assets/index-B1KRnZy_.js","./assets/index-Cd4kOiaU.css"];
+const HASHED_ASSETS = ["./assets/index-C4DjBPJp.js","./assets/index-Cd4kOiaU.css"];
 const CORE_ASSETS = [
   './',
   './index.html',

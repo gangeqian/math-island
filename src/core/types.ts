@@ -1,6 +1,6 @@
 export type DifficultyLevel =
   | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
-  | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
+  | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
 
 /** 加减乘除四种运算符，低难度只用加减，高难度逐步引入乘除 */
 export type Operator = '+' | '-' | '×' | '÷';
@@ -92,6 +92,7 @@ export type KnowledgePoint =
   | 'mulAddSub100'              // 10 以内乘法结果加减一个 100 以内数
   | 'div100'                    // 100 以内整除
   | 'mulDiv'                    // 10 以内两数乘积再整除某数
+  | 'mixSimple'                 // 简单三数四则混合（乘数、除数均不超过 10，先乘除后加减）
   | 'mix200';                   // 200 以内三数加减乘除混合（先乘除后加减）
 
 export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';

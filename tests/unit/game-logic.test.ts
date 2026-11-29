@@ -173,10 +173,10 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
     expect(speedTierFor(5, 4.9)).toBe('fast');
     expect(speedTierFor(5, 5)).toBe('normal');
     expect(speedTierFor(5, 10)).toBe('relaxed');
-    // 第 19 关是认知档 8，阈值 9/16
-    expect(speedTierFor(19, 8.9)).toBe('fast');
-    expect(speedTierFor(19, 9)).toBe('normal');
-    expect(speedTierFor(19, 16)).toBe('relaxed');
+    // 第 20 关是认知档 8，阈值 9/16
+    expect(speedTierFor(20, 8.9)).toBe('fast');
+    expect(speedTierFor(20, 9)).toBe('normal');
+    expect(speedTierFor(20, 16)).toBe('relaxed');
   });
 
   it('奖励按认知档位标定：乘法口诀关降档，多步难题保持高档，最高 15 根', () => {
@@ -193,9 +193,12 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
     // 同认知档位的关卡奖励必须一致，不随关卡编号递增
     expect(effortTierFor(15)).toBe(effortTierFor(3));
     expect(REWARD_MATRIX[15]).toEqual(REWARD_MATRIX[3]);
-    // 四则混合（第 19 关，认知档 8）快速档仍是最高 15 根
+    // 简单三数四则（第 19 关，认知档 7）奖励低于四则混合挑战（第 20 关，认知档 8）
+    expect(effortTierFor(19)).toBe(7);
+    expect(REWARD_MATRIX[19].fast.max).toBeLessThan(REWARD_MATRIX[20].fast.min);
+    // 四则混合挑战（第 20 关，认知档 8）快速档仍是最高 15 根
     const rng = new SeededRandom(999);
-    const reward = calculateCarrotReward(19, 0, 5, rng);
+    const reward = calculateCarrotReward(20, 0, 5, rng);
     expect(reward.count).toBeGreaterThanOrEqual(14);
     expect(reward.count).toBeLessThanOrEqual(15);
   });
@@ -210,7 +213,7 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
       { level: 5, seconds: [3, 6, 13] },  // 档 5
       { level: 6, seconds: [3, 6, 13] },  // 档 6
       { level: 13, seconds: [6, 12, 20] }, // 档 7
-      { level: 19, seconds: [6, 12, 20] }, // 档 8
+      { level: 20, seconds: [6, 12, 20] }, // 档 8
     ];
     const tiers = ['fast', 'normal', 'relaxed'] as const;
     for (const { level, seconds } of representatives) {
@@ -229,7 +232,7 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
 
   it('认知档位越高区间不降低，同一关卡速度越快区间不降低', () => {
     // 档位内部：从容 ≤ 普通 ≤ 快速
-    for (let level = 1; level <= 19; level += 1) {
+    for (let level = 1; level <= 20; level += 1) {
       const m = REWARD_MATRIX[level as DifficultyLevel];
       expect(m.normal.min).toBeGreaterThanOrEqual(m.relaxed.min);
       expect(m.fast.min).toBeGreaterThanOrEqual(m.normal.min);
@@ -238,7 +241,7 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
     }
     // 相邻认知档位之间：低档各速度区间不低于更高档
     const tierRepresentatives: Record<number, DifficultyLevel> = {
-      1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 13, 8: 19,
+      1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 13, 8: 20,
     };
     for (let tier = 2; tier <= 8; tier += 1) {
       const prev = REWARD_MATRIX[tierRepresentatives[tier - 1]];
@@ -252,8 +255,8 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
 
   it('认知档 1 上限 2、档 8 从容下限 10、全局上限 15', () => {
     expect(REWARD_MATRIX[1].fast.max).toBe(2);
-    expect(REWARD_MATRIX[19].relaxed.min).toBe(10);
-    for (let level = 1; level <= 19; level += 1) {
+    expect(REWARD_MATRIX[20].relaxed.min).toBe(10);
+    for (let level = 1; level <= 20; level += 1) {
       for (const tier of ['relaxed', 'normal', 'fast'] as const) {
         expect(REWARD_MATRIX[level as DifficultyLevel][tier].max).toBeLessThanOrEqual(15);
       }
@@ -278,7 +281,7 @@ describe('V1.3 胡萝卜奖励矩阵（难度优先 + 速度加成）', () => {
   it('所有奖励都是 1～15 的整数，准确率不参与限档', () => {
     const rng = new SeededRandom(99);
     for (let i = 0; i < 500; i += 1) {
-      const level = ((i % 19) + 1) as DifficultyLevel;
+      const level = ((i % 20) + 1) as DifficultyLevel;
       const count = calculateCarrotReward(level, (i % 30) * 1000, 5, rng).count;
       expect(Number.isInteger(count)).toBe(true);
       expect(count).toBeGreaterThanOrEqual(1);
@@ -458,7 +461,7 @@ describe('饰品选择与穿戴', () => {
 describe('本地存档与迁移', () => {
   it('新存档版本号为 V1.8', () => {
     expect(createEmptyRecord().version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(11);
+    expect(SAVE_VERSION).toBe(12);
   });
 
   it('倒计时默认关闭，开启状态可被存档持久化', () => {
@@ -525,7 +528,7 @@ describe('本地存档与迁移', () => {
     }];
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(11);
+    expect(loaded.version).toBe(12);
     expect(loaded.totalCarrots).toBe(250);
     expect(loaded.openedChests).toBe(2);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
@@ -554,7 +557,7 @@ describe('本地存档与迁移', () => {
     delete (legacy as Partial<typeof legacy>).eatenFruitCount;
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(11);
+    expect(loaded.version).toBe(12);
     expect(loaded.totalCoins).toBe(320);
     expect(loaded.totalCarrots).toBe(180);
     expect(loaded.rabbitStyle).toBe('snow');
