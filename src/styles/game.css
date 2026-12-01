@@ -344,6 +344,64 @@
   border-radius: 999px;
 }
 
+/* 从文件恢复存档按钮：绿色系，与备份提醒区分 */
+.btn-file {
+  background: linear-gradient(180deg, #9be6a8, #4fb96b);
+  box-shadow: 0 6px 0 #358a4b, 0 10px 20px rgba(46, 138, 76, 0.22);
+  color: #fff;
+}
+.btn-file:active {
+  box-shadow: 0 2px 0 #358a4b, 0 4px 10px rgba(46, 138, 76, 0.2);
+}
+
+/* 首页备份提醒条：有未备份进度时醒目提示 */
+.backup-reminder {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.4vw, 16px);
+  flex-wrap: wrap;
+  width: 100%;
+  max-width: 880px;
+  padding: clamp(10px, 1.6vw, 16px) clamp(14px, 2vw, 22px);
+  margin-bottom: clamp(10px, 1.6vw, 18px);
+  background: linear-gradient(135deg, #fff6e5, #ffe9c9);
+  border: 2px solid #ffca7a;
+  border-radius: 18px;
+  box-shadow: 0 4px 14px rgba(201, 111, 19, 0.12);
+}
+
+.backup-reminder-icon {
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1;
+}
+
+.backup-reminder-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 200px;
+}
+.backup-reminder-text strong {
+  font-size: clamp(15px, 1.7vw, 19px);
+  color: #a85e12;
+}
+.backup-reminder-text span {
+  font-size: clamp(12px, 1.35vw, 15px);
+  color: #8a6a42;
+}
+
+.backup-reminder-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.backup-reminder-actions .btn-mini:not(.btn-primary) {
+  background: #fff;
+  color: #a85e12;
+  box-shadow: 0 3px 0 #e6c896;
+}
+
 .chest-badge {
   display: inline-flex;
   align-items: center;
@@ -1745,6 +1803,22 @@
   line-height: 1.6;
 }
 
+.save-code-tip {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed #d5e4ea;
+}
+
+.save-file-msg {
+  display: block;
+  min-height: 1em;
+  margin: 10px 0 0;
+  font-size: clamp(12px, 1.3vw, 15px);
+  font-weight: 700;
+  color: var(--green-dark);
+  line-height: 1.5;
+}
+
 .save-transfer-actions {
   display: flex;
   gap: 10px;
@@ -1957,32 +2031,66 @@
   text-align: right;
 }
 
+.wrong-count {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 12px;
+  font-size: clamp(12px, 1.2vw, 15px);
+  font-weight: 800;
+  color: #fff;
+  background: #f0a06b;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.wrong-tip {
+  margin: -4px 0 12px;
+  font-size: clamp(12px, 1.2vw, 15px);
+  color: var(--ink-soft);
+}
+
 .wrong-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .wrong-item {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 14px;
+  gap: 14px;
+  padding: 10px 16px;
   background: #fff5ef;
   border-radius: 12px;
+  font-size: clamp(14px, 1.4vw, 18px);
+}
+
+.wrong-question {
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.wrong-correct {
+  color: #2f9e5c;
+  font-size: 1.15em;
+  font-weight: 900;
+}
+
+.wrong-mine {
+  color: var(--ink-soft);
+  white-space: nowrap;
   font-size: clamp(13px, 1.3vw, 16px);
 }
 
-.wrong-expression {
+.wrong-mine-value {
+  color: #d9534f;
+  font-size: 1.15em;
   font-weight: 900;
-  color: #c9683f;
-}
-
-.wrong-point {
-  color: var(--ink-soft);
 }
 
 .wrong-empty {

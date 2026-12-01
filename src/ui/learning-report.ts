@@ -56,12 +56,29 @@ export interface ReportHandlers {
   onResetAll: () => void;
   onExportSave: () => string;
   onImportSave: (code: string) => { ok: boolean; error?: string };
+  /** 把当前存档保存成 .txt 文件 */
+  onBackupFile: () => void;
+  /** 从 .txt 存档文件恢复进度，返回 Promise 便于展示结果 */
+  onRestoreFile: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 function formatDuration(ms: number): string {
   const minutes = Math.round(ms / 60000);
   if (minutes < 1) return '不足 1 分钟';
   return `${minutes} 分钟`;
+}
+
+/**
+ * 错题本按题目去重：同一道题只保留最新一条（wrongBook 已按时间倒序）。
+ * 历史存档里同一道题可能存了多条，这里统一去重后再交给展示层。
+ */
+export function dedupeWrongBook(wrongBook: LearningRecord['wrongBook'], limit = 10): LearningRecord['wrongBook'] {
+  const seen = new Set<string>();
+  return wrongBook.filter((item) => {
+    if (seen.has(item.expression)) return false;
+    seen.add(item.expression);
+    return true;
+  }).slice(0, limit);
 }
 
 export function renderLearningReport(record: LearningRecord, handlers: ReportHandlers): HTMLElement {
@@ -88,11 +105,18 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
       </div>`;
   }).join('');
 
-  const wrongRows = record.wrongBook.slice(0, 6).map((item) => `
+  // 错题本按题目去重，历史存档里同一道题可能存了多条；一行显示一道，左边题目与正确答案，右边当时答的
+  const wrongItems = dedupeWrongBook(record.wrongBook);
+  const wrongRows = wrongItems.map((item) => {
+    const mine = typeof item.wrongAnswer === 'number' && Number.isFinite(item.wrongAnswer)
+      ? `你答 <strong class="wrong-mine-value">${item.wrongAnswer}</strong>`
+      : '当时答错了';
+    return `
     <li class="wrong-item">
-      <span class="wrong-expression">${item.expression} = ${item.answer}</span>
-      <span class="wrong-point">${getKnowledgeLabel(item.knowledgePoint)}</span>
-    </li>`).join('');
+      <span class="wrong-question">${item.expression} = <strong class="wrong-correct">${item.answer}</strong></span>
+      <span class="wrong-mine">${mine}</span>
+    </li>`;
+  }).join('');
 
   section.innerHTML = `
     <header class="page-header">
@@ -114,16 +138,23 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
         <div class="report-card"><span class="report-value">${record.correctStreak}</span><span class="report-label">当前连对题数</span></div>
       </div>
       <div class="report-section">
+        <h3>错题本${wrongItems.length > 0 ? ` <span class="wrong-count">共 ${wrongItems.length} 道</span>` : ''}</h3>
+        <p class="wrong-tip">左边是正确答案，右边是你当时答的，再练一练就会啦</p>
+        <ul class="wrong-list">${wrongRows || '<li class="wrong-empty">还没有错题记录，继续保持！</li>'}</ul>
+      </div>
+      <div class="report-section">
         <h3>知识点掌握情况</h3>
         <div class="knowledge-list">${knowledgeRows}</div>
       </div>
-      <div class="report-section">
-        <h3>最近答错的题目</h3>
-        <ul class="wrong-list">${wrongRows || '<li class="wrong-empty">还没有错题记录，继续保持！</li>'}</ul>
-      </div>
       <div class="report-section save-transfer">
-        <h3>存档搬家（换设备或换浏览器用）</h3>
-        <p class="save-transfer-tip">在旧的浏览器点导出，复制存档码；到新的浏览器打开同一个游戏链接，点导入粘贴进去，金币、胡萝卜、造型饰品和学习记录会全部带过去。</p>
+        <h3>存档备份与搬家</h3>
+        <p class="save-transfer-tip">最稳妥的方式是存成文件：点「保存存档到文件」下载一个 txt，存到文件 App 或发给自己；以后清了缓存、换了设备，点「从文件恢复存档」选中它就能找回全部进度。</p>
+        <div class="save-transfer-actions">
+          <button class="btn btn-primary" type="button" data-action="backup-file">保存存档到文件</button>
+          <button class="btn btn-secondary" type="button" data-action="restore-file">从文件恢复存档</button>
+        </div>
+        <p class="save-file-msg" data-file-msg></p>
+        <p class="save-transfer-tip save-code-tip">另一种方式是复制存档码：旧浏览器点导出复制，新浏览器点导入粘贴，金币、胡萝卜、造型饰品和学习记录也会带过去。</p>
         <div class="save-transfer-actions">
           <button class="btn btn-secondary" type="button" data-action="export-save">导出存档码</button>
           <button class="btn btn-secondary" type="button" data-action="import-save">导入存档码</button>
@@ -172,6 +203,7 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
   const codeIn = section.querySelector<HTMLTextAreaElement>('[data-code-in]');
   const copyHint = section.querySelector<HTMLElement>('[data-copy-hint]');
   const importMsg = section.querySelector<HTMLElement>('[data-import-msg]');
+  const fileMsg = section.querySelector<HTMLElement>('[data-file-msg]');
   const showTransfer = (mode: 'export' | 'import'): void => {
     if (!panel || !exportBox || !importBox || !importMsg) return;
     panel.hidden = false;
@@ -180,6 +212,20 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
     importMsg.textContent = '';
     if (copyHint) copyHint.textContent = '';
   };
+  section.querySelector('[data-action="backup-file"]')?.addEventListener('click', () => {
+    handlers.onBackupFile();
+    if (fileMsg) fileMsg.textContent = '存档文件已下载，记得存到安全的地方';
+  });
+  section.querySelector('[data-action="restore-file"]')?.addEventListener('click', async () => {
+    if (fileMsg) fileMsg.textContent = '正在读取文件…';
+    const result = await handlers.onRestoreFile();
+    if (result.ok) {
+      if (fileMsg) fileMsg.textContent = '恢复成功，正在刷新页面';
+      window.setTimeout(() => handlers.onBack(), 400);
+    } else {
+      if (fileMsg) fileMsg.textContent = result.error ?? '恢复失败，请确认选对了存档文件';
+    }
+  });
   section.querySelector('[data-action="export-save"]')?.addEventListener('click', () => {
     showTransfer('export');
     if (codeOut && copyHint) {

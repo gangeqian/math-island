@@ -239,6 +239,8 @@ export interface LearningRecord {
   wrongBook: {
     expression: string;
     answer: number;
+    /** 用户当时答错的那个数；旧存档没有该字段，展示时优雅降级 */
+    wrongAnswer?: number;
     knowledgePoint: KnowledgePoint;
     timestamp: number;
   }[];

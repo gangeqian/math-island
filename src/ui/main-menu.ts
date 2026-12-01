@@ -4,7 +4,7 @@ import { carrotsToNextChest, pendingChestCount } from '../services/chest';
 import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services/customization';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.16.0';
+export const APP_VERSION = 'V1.18.0';
 
 export interface MainMenuHandlers {
   onStart: () => void;
@@ -16,9 +16,20 @@ export interface MainMenuHandlers {
   onOpenWardrobe: () => void;
   onOpenStyle: () => void;
   onOpenFruitShop: () => void;
+  /** 把当前存档保存成 .txt 文件 */
+  onBackupFile: () => void;
+  /** 从 .txt 存档文件恢复进度 */
+  onRestoreFile: () => void;
+  /** 暂不提醒备份，推迟一天 */
+  onSnoozeBackup: () => void;
 }
 
-export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandlers): HTMLElement {
+export interface MainMenuOptions {
+  /** 是否有未备份的新进度，为真时显示备份提醒条 */
+  backupReminder?: boolean;
+}
+
+export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandlers, options: MainMenuOptions = {}): HTMLElement {
   const section = document.createElement('section');
   section.className = 'page page-menu';
   const completed = record.completedLevels.length;
@@ -51,6 +62,18 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
     <div class="menu-version" id="menu-version">${APP_VERSION}</div>
 
     <div class="menu-content">
+      ${options.backupReminder ? `
+      <div class="backup-reminder" data-backup-reminder>
+        <div class="backup-reminder-icon">💾</div>
+        <div class="backup-reminder-text">
+          <strong>把进度存一份到文件吧</strong>
+          <span>浏览器清缓存会弄丢金币和胡萝卜，存成文件最保险</span>
+        </div>
+        <div class="backup-reminder-actions">
+          <button class="btn btn-primary btn-mini" type="button" data-action="backup-file">立即保存</button>
+          <button class="btn btn-ghost btn-mini" type="button" data-action="snooze-backup">以后再说</button>
+        </div>
+      </div>` : ''}
       <div class="menu-hero">
         <div class="logo-badge">${starSvg(true)}<span>数学小游戏</span></div>
         <h1 class="game-logo">数字探险岛</h1>
@@ -78,6 +101,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
         <button class="btn btn-secondary" type="button" data-action="wardrobe">我的装扮</button>
         <button class="btn btn-fruit" type="button" data-action="fruit-shop">水果铺 ${coinSvg()}</button>
         <button class="btn btn-ghost" type="button" data-action="report">学习记录</button>
+        <button class="btn btn-file" type="button" data-action="restore-file">从文件恢复存档</button>
       </div>
       <div class="menu-progress">已经完成 <strong>${completed}</strong> 个关卡，继续加油！</div>
     </div>
@@ -91,6 +115,9 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   section.querySelector('[data-action="wardrobe"]')?.addEventListener('click', handlers.onOpenWardrobe);
   section.querySelector('[data-action="style"]')?.addEventListener('click', handlers.onOpenStyle);
   section.querySelector('[data-action="fruit-shop"]')?.addEventListener('click', handlers.onOpenFruitShop);
+  section.querySelector('[data-action="restore-file"]')?.addEventListener('click', handlers.onRestoreFile);
+  section.querySelector('[data-action="backup-file"]')?.addEventListener('click', handlers.onBackupFile);
+  section.querySelector('[data-action="snooze-backup"]')?.addEventListener('click', handlers.onSnoozeBackup);
   section.querySelector('.sound-toggle')?.addEventListener('click', handlers.onToggleSound);
   return section;
 }

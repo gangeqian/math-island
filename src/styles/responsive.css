@@ -155,6 +155,17 @@
 }
 
 @media (max-width: 560px) {
+  .wrong-item {
+    gap: 8px;
+    padding: 9px 12px;
+    font-size: 15px;
+  }
+
+  .wrong-question,
+  .wrong-mine {
+    white-space: normal;
+  }
+
   .game-logo {
     letter-spacing: 2px;
   }

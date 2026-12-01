@@ -39,6 +39,8 @@ import {
   loadRecord,
   saveRecord,
 } from '../services/storage';
+import { downloadSaveFile, readSaveCodeFile, todayStamp } from '../services/save-file';
+import { markBackedUp, shouldRemindBackup, snoozeBackupReminder } from '../services/backup-reminder';
 import {
   applyAttempt,
   applyLevelCompletion,
@@ -218,8 +220,81 @@ export class GameManager {
       onOpenWardrobe: () => this.showWardrobe(),
       onOpenStyle: () => this.showStyle(),
       onOpenFruitShop: () => this.showFruitShop(),
-    });
+      onBackupFile: () => this.backupToFile(),
+      onRestoreFile: () => this.restoreFromFile(),
+      onSnoozeBackup: () => this.snoozeBackup(),
+    }, { backupReminder: shouldRemindBackup(this.record) });
     this.render(view);
+  }
+
+  /** 保存存档到文件：下载 txt 并记录备份指纹 */
+  private backupToFile(): void {
+    downloadSaveFile(encodeSaveCode(this.record), todayStamp());
+    markBackedUp(this.record);
+    this.audio.play('click');
+    // 首页提醒条要立刻消失；报告页有自己的提示文案，不重渲染
+    if (this.machine.state === 'MENU') this.showMenu();
+  }
+
+  /** 暂不提醒：推迟一天后再提示 */
+  private snoozeBackup(): void {
+    snoozeBackupReminder();
+    this.audio.play('click');
+    this.showMenu();
+  }
+
+  /** 弹出系统文件选择器，返回用户选中的文件；取消返回 null */
+  private pickSaveFile(): Promise<File | null> {
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.txt,text/plain';
+      input.style.display = 'none';
+      let settled = false;
+      const finish = (file: File | null): void => {
+        if (settled) return;
+        settled = true;
+        input.remove();
+        resolve(file);
+      };
+      input.addEventListener('change', () => finish(input.files?.[0] ?? null));
+      // 部分浏览器在取消选择时不触发 change，用 cancel 事件与窗口重新聚焦兜底
+      input.addEventListener('cancel', () => finish(null));
+      window.addEventListener('focus', () => {
+        window.setTimeout(() => {
+          if (settled) return;
+          if (!input.files?.length) finish(null);
+        }, 600);
+      }, { once: true });
+      document.body.appendChild(input);
+      input.click();
+    });
+  }
+
+  /** 从文件恢复存档：读取文件里的存档码，校验后覆盖当前进度 */
+  private async restoreFromFile(): Promise<{ ok: boolean; error?: string }> {
+    const file = await this.pickSaveFile();
+    if (!file) return { ok: false, error: '没有选中文件' };
+    let code: string;
+    try {
+      code = await readSaveCodeFile(file);
+    } catch {
+      return { ok: false, error: '读取文件失败，请重新选择' };
+    }
+    const result = decodeSaveCode(code);
+    if (!result.record) return { ok: false, error: result.error };
+    this.applyImportedRecord(result.record);
+    return { ok: true };
+  }
+
+  /** 应用一份导入的存档，覆盖当前进度并同步界面状态 */
+  private applyImportedRecord(record: LearningRecord): void {
+    this.record = record;
+    saveRecord(this.record);
+    markBackedUp(this.record);
+    this.selectedLevel = 1;
+    this.audio.setEnabled(this.record.soundEnabled);
+    this.updateCoins();
   }
 
   /** 换造型：五款基本款免费切换，八款小动物造型购买解锁后可选 */
@@ -357,17 +432,19 @@ export class GameManager {
         this.updateCoins();
         this.showMenu();
       },
-      onExportSave: () => encodeSaveCode(this.record),
+      onExportSave: () => {
+        const code = encodeSaveCode(this.record);
+        markBackedUp(this.record);
+        return code;
+      },
       onImportSave: (code) => {
         const result = decodeSaveCode(code);
         if (!result.record) return { ok: false, error: result.error };
-        this.record = result.record;
-        saveRecord(this.record);
-        this.selectedLevel = 1;
-        this.audio.setEnabled(this.record.soundEnabled);
-        this.updateCoins();
+        this.applyImportedRecord(result.record);
         return { ok: true };
       },
+      onBackupFile: () => this.backupToFile(),
+      onRestoreFile: () => this.restoreFromFile(),
     }));
   }
 
@@ -599,7 +676,7 @@ export class GameManager {
     this.panel?.setLocked(true);
     this.panel?.markWrong(button, ENCOURAGEMENTS[(this.levelWrongTotal - 1) % ENCOURAGEMENTS.length]);
     this.audio.play('wrong');
-    this.recordWrongAnswer(question);
+    this.recordWrongAnswer(question, value);
 
     // 每题只允许错一次：第一次错给出教学提示并留在原题，第二次错直接跳过
     const isSecondWrong = this.wrongCountCurrent >= 2;
@@ -705,12 +782,13 @@ export class GameManager {
     this.machine.schedule(() => this.resumeSameQuestion(), this.reducedMotion ? 120 : 450);
   }
 
-  /** 记录错题用于学习报告，同题只保留最新一条 */
-  private recordWrongAnswer(question: Question): void {
+  /** 记录错题用于学习报告，同题只保留最新一条，并记下用户答错的那个数 */
+  private recordWrongAnswer(question: Question, wrongValue: number): void {
     this.record.wrongBook = this.record.wrongBook.filter((item) => item.expression !== question.expression);
     this.record.wrongBook.unshift({
       expression: question.expression,
       answer: question.answer,
+      wrongAnswer: wrongValue,
       knowledgePoint: question.knowledgePoint,
       timestamp: Date.now(),
     });
