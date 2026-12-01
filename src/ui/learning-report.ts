@@ -69,16 +69,29 @@ function formatDuration(ms: number): string {
 }
 
 /**
- * 错题本按题目去重：同一道题只保留最新一条（wrongBook 已按时间倒序）。
- * 历史存档里同一道题可能存了多条，这里统一去重后再交给展示层。
+ * 错题本按题目去重：同一道题只保留一条，展示答错值取最近一次（wrongBook 已按时间倒序）。
+ * 历史存档里同一道题可能存了多条：较新的一条是答对结算时补写的、没有答错值，
+ * 较早的一条才记着当时答错的数。这里去重时从新到旧找最近一个有效的答错值补上，
+ * 既做到一行一道，又不丢掉用户答错的结果。
  */
 export function dedupeWrongBook(wrongBook: LearningRecord['wrongBook'], limit = 10): LearningRecord['wrongBook'] {
+  const result: LearningRecord['wrongBook'] = [];
   const seen = new Set<string>();
-  return wrongBook.filter((item) => {
-    if (seen.has(item.expression)) return false;
+  for (const item of wrongBook) {
+    if (seen.has(item.expression)) continue;
     seen.add(item.expression);
-    return true;
-  }).slice(0, limit);
+    let wrongAnswer = item.wrongAnswer;
+    if (typeof wrongAnswer !== 'number' || !Number.isFinite(wrongAnswer)) {
+      const recentWithWrong = wrongBook.find(
+        (candidate) => candidate.expression === item.expression
+          && typeof candidate.wrongAnswer === 'number'
+          && Number.isFinite(candidate.wrongAnswer),
+      );
+      if (recentWithWrong) wrongAnswer = recentWithWrong.wrongAnswer;
+    }
+    result.push({ ...item, wrongAnswer });
+  }
+  return result.slice(0, limit);
 }
 
 export function renderLearningReport(record: LearningRecord, handlers: ReportHandlers): HTMLElement {

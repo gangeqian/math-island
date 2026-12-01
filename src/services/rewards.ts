@@ -267,9 +267,16 @@ export function applyAttempt(record: LearningRecord, attempt: QuestionAttempt): 
     record.totalFirstTryCorrect += 1;
   } else {
     record.totalWrong += Math.max(1, attempt.wrongCount);
+    // 同一道题若已由 recordWrongAnswer 记下答错的具体数值，这里要沿用最近一次的那个。
+    // 否则这条结算记录会把答错值顶掉，错题本就只剩「当时答错了」而看不到数字。
+    const existing = record.wrongBook.find((item) => item.expression === attempt.expression);
+    record.wrongBook = record.wrongBook.filter((item) => item.expression !== attempt.expression);
     record.wrongBook.unshift({
       expression: attempt.expression,
       answer: attempt.answer,
+      ...(typeof existing?.wrongAnswer === 'number' && Number.isFinite(existing.wrongAnswer)
+        ? { wrongAnswer: existing.wrongAnswer }
+        : {}),
       knowledgePoint: attempt.knowledgePoint,
       timestamp: attempt.timestamp,
     });

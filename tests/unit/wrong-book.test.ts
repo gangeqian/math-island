@@ -36,4 +36,34 @@ describe('错题本去重与答错值', () => {
     expect(record.wrongBook[0].wrongAnswer).toBeUndefined();
     expect(dedupeWrongBook(record.wrongBook)[0].wrongAnswer).toBeUndefined();
   });
+
+  it('同题多条且最新一条没有答错值时，取最近一次答错的结果', () => {
+    // 最新那条是答对结算补写的（无 wrongAnswer），较早那条才记着答错的数
+    const book = [
+      item('7 + 1', 8, undefined, 300),
+      item('7 + 1', 8, 6, 280),
+      item('7 + 1', 8, 9, 270),
+    ];
+    const result = dedupeWrongBook(book);
+    expect(result).toHaveLength(1);
+    // 取最近的那个有效答错值 6，而不是更早的 9
+    expect(result[0].wrongAnswer).toBe(6);
+  });
+
+  it('多个答错值时取最新一条自身记录的值', () => {
+    const book = [
+      item('7 + 1', 8, 6, 300),
+      item('7 + 1', 8, 9, 280),
+    ];
+    expect(dedupeWrongBook(book)[0].wrongAnswer).toBe(6);
+  });
+
+  it('去重不会改动原始错题数据', () => {
+    const book = [
+      item('7 + 1', 8, undefined, 300),
+      item('7 + 1', 8, 6, 280),
+    ];
+    dedupeWrongBook(book);
+    expect(book[0].wrongAnswer).toBeUndefined();
+  });
 });
