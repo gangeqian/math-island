@@ -2,9 +2,10 @@ import { carrotSvg, chestSvg, coinSvg, flowerSvg, rabbitSvg, starSvg, treeSvg } 
 import type { LearningRecord } from '../core/types';
 import { carrotsToNextChest, pendingChestCount } from '../services/chest';
 import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services/customization';
+import { renderAuthChip, type AuthChipOptions } from './auth-ui';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.18.0';
+export const APP_VERSION = 'V1.19.0';
 
 export interface MainMenuHandlers {
   onStart: () => void;
@@ -22,11 +23,17 @@ export interface MainMenuHandlers {
   onRestoreFile: () => void;
   /** 暂不提醒备份，推迟一天 */
   onSnoozeBackup: () => void;
+  /** 微信扫码登录，进度存云端 */
+  onSignIn: () => void;
+  /** 打开账号菜单，展示退出登录 */
+  onAccount: () => void;
 }
 
 export interface MainMenuOptions {
   /** 是否有未备份的新进度，为真时显示备份提醒条 */
   backupReminder?: boolean;
+  /** 账号入口状态，云平台未接入时不传 */
+  auth?: AuthChipOptions;
 }
 
 export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandlers, options: MainMenuOptions = {}): HTMLElement {
@@ -54,10 +61,13 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
         <div class="coin-counter">${coinSvg()}<span id="menu-coins">${record.totalCoins}</span><span class="coin-label">金币</span></div>
         <div class="carrot-counter">${carrotSvg()}<span id="menu-carrots">${record.totalCarrots}</span><span class="coin-label">胡萝卜</span></div>
       </div>
-      <button class="icon-btn sound-toggle" type="button" aria-label="切换音效" title="切换音效">
-        <span class="sound-icon">${record.soundEnabled ? '♪' : '×'}</span>
-        <span class="sound-label">${record.soundEnabled ? '音效开' : '音效关'}</span>
-      </button>
+      <div class="menu-topbar-right">
+        ${options.auth ? renderAuthChip(options.auth) : ''}
+        <button class="icon-btn sound-toggle" type="button" aria-label="切换音效" title="切换音效">
+          <span class="sound-icon">${record.soundEnabled ? '♪' : '×'}</span>
+          <span class="sound-label">${record.soundEnabled ? '音效开' : '音效关'}</span>
+        </button>
+      </div>
     </header>
     <div class="menu-version" id="menu-version">${APP_VERSION}</div>
 
@@ -118,6 +128,8 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   section.querySelector('[data-action="restore-file"]')?.addEventListener('click', handlers.onRestoreFile);
   section.querySelector('[data-action="backup-file"]')?.addEventListener('click', handlers.onBackupFile);
   section.querySelector('[data-action="snooze-backup"]')?.addEventListener('click', handlers.onSnoozeBackup);
+  section.querySelector('[data-action="sign-in"]')?.addEventListener('click', handlers.onSignIn);
+  section.querySelector('[data-action="account"]')?.addEventListener('click', handlers.onAccount);
   section.querySelector('.sound-toggle')?.addEventListener('click', handlers.onToggleSound);
   return section;
 }

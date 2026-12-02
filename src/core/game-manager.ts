@@ -31,6 +31,19 @@ import { COINS_PER_QUESTION, questionTimeLimit } from '../services/question-time
 import type { PurchaseCurrency } from './types';
 import { AudioSystem } from '../services/audio';
 import {
+  cloudPull,
+  cloudSignIn,
+  cloudSignOut,
+  currentProfile,
+  decideMerge,
+  isCloudAvailable,
+  isSignedIn,
+  registerCloudAdapter,
+  scheduleCloudPush,
+  type CloudAdapter,
+} from '../services/cloud-sync';
+import { askMergeChoice, friendlyStudyDate, type AuthChipOptions } from '../ui/auth-ui';
+import {
   clearLearningProgress,
   clearRecord,
   createEmptyRecord,
@@ -174,6 +187,77 @@ export class GameManager {
     this.answerClockStart = null;
   }
 
+  /**
+   * 统一存档入口：本地写入永远同步完成，保证离线可玩、不丢进度；
+   * 登录态下再登记一次防抖的云端推送，云失败也不影响本地。
+   */
+  private persistRecord(): void {
+    const ok = saveRecord(this.record);
+    if (ok) scheduleCloudPush(this.record);
+  }
+
+  /** 首页账号入口的展示状态 */
+  private authOptions(): AuthChipOptions {
+    return {
+      available: isCloudAvailable(),
+      signedIn: isSignedIn(),
+      profile: currentProfile(),
+    };
+  }
+
+  /** 云平台在网站应用就绪后注入适配器并回调这里，启动时对齐一次云端进度 */
+  attachCloud(adapter: CloudAdapter): void {
+    registerCloudAdapter(adapter);
+    void this.bootstrapCloud();
+  }
+
+  /** 启动或刚登录时：云端有进度就以云端为准恢复，云端为空则把本地进度传上去 */
+  private async bootstrapCloud(): Promise<void> {
+    if (!isCloudAvailable() || !isSignedIn()) {
+      this.showMenu();
+      return;
+    }
+    const cloudRecord = await cloudPull();
+    if (!cloudRecord) {
+      // 云端还没有存档，把设备上的进度作为第一份同步上去
+      scheduleCloudPush(this.record);
+      this.showMenu();
+      return;
+    }
+    const decision = decideMerge(this.record, cloudRecord);
+    if (decision === 'download') {
+      this.applyImportedRecord(cloudRecord);
+    } else if (decision === 'ask') {
+      const choice = askMergeChoice(
+        friendlyStudyDate(cloudRecord.lastStudyDate),
+        friendlyStudyDate(this.record.lastStudyDate),
+      );
+      if (choice === 'use-cloud') this.applyImportedRecord(cloudRecord);
+      // 用本地则把这份推上去覆盖云端，cancel 保持现状
+      if (choice === 'use-local') scheduleCloudPush(this.record);
+    }
+    this.showMenu();
+  }
+
+  /** 微信扫码登录：成功后走一次存档对齐 */
+  private async signIn(): Promise<void> {
+    const profile = await cloudSignIn();
+    if (!profile) return;
+    this.audio.play('click');
+    await this.bootstrapCloud();
+  }
+
+  /** 已登录时点账号牌：弹出退出确认，退出后本地进度保留 */
+  private accountMenu(): void {
+    const profile = currentProfile();
+    const name = profile?.nickname ?? '玩家';
+    if (!window.confirm(`当前以 ${name} 登录，进度会自动存到云端。要退出登录吗？退出后本机进度仍保留。`)) return;
+    void cloudSignOut().then(() => {
+      this.audio.play('click');
+      this.showMenu();
+    });
+  }
+
   private updateCoins(): void {
     this.bus.emit('coinsChanged', this.record.totalCoins);
   }
@@ -196,7 +280,7 @@ export class GameManager {
   private toggleSound(): void {
     this.record.soundEnabled = !this.record.soundEnabled;
     this.audio.setEnabled(this.record.soundEnabled);
-    saveRecord(this.record);
+    this.persistRecord();
     if (this.record.soundEnabled) this.audio.play('click');
     for (const button of document.querySelectorAll<HTMLButtonElement>('.sound-toggle')) {
       const icon = button.querySelector('.sound-icon');
@@ -223,7 +307,9 @@ export class GameManager {
       onBackupFile: () => this.backupToFile(),
       onRestoreFile: () => this.restoreFromFile(),
       onSnoozeBackup: () => this.snoozeBackup(),
-    }, { backupReminder: shouldRemindBackup(this.record) });
+      onSignIn: () => void this.signIn(),
+      onAccount: () => this.accountMenu(),
+    }, { backupReminder: shouldRemindBackup(this.record), auth: this.authOptions() });
     this.render(view);
   }
 
@@ -290,7 +376,7 @@ export class GameManager {
   /** 应用一份导入的存档，覆盖当前进度并同步界面状态 */
   private applyImportedRecord(record: LearningRecord): void {
     this.record = record;
-    saveRecord(this.record);
+    this.persistRecord();
     markBackedUp(this.record);
     this.selectedLevel = 1;
     this.audio.setEnabled(this.record.soundEnabled);
@@ -310,7 +396,7 @@ export class GameManager {
       onBack: () => this.showMenu(),
       onSelect: (style: RabbitStyle) => {
         this.record.rabbitStyle = style;
-        saveRecord(this.record);
+        this.persistRecord();
         this.audio.play('click');
         this.render(this.buildStyle());
       },
@@ -323,7 +409,7 @@ export class GameManager {
         }
         // 买下即穿上，金币或胡萝卜在 buyStyle 内已扣除
         this.record.rabbitStyle = style;
-        saveRecord(this.record);
+        this.persistRecord();
         this.updateCoins();
         this.bus.emit('carrotsChanged', this.record.totalCarrots);
         this.audio.play('chest');
@@ -352,7 +438,7 @@ export class GameManager {
     const result = buyAndEatFruit(this.record, fruit, defaultRandom);
     if (!result.ok) return;
     trackEvent('shop', 'buy_fruit', fruit);
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateCoins();
     this.audio.play('correct');
     if (!this.machine.transition('FRUIT_EATING')) return;
@@ -378,7 +464,7 @@ export class GameManager {
       onDifficulty: (level) => {
         this.selectedLevel = level;
         this.record.currentDifficulty = level;
-        saveRecord(this.record);
+        this.persistRecord();
         this.audio.play('click');
         this.render(this.buildLevelSelect(), true);
       },
@@ -388,13 +474,13 @@ export class GameManager {
       },
       onQuestionCount: (count) => {
         this.record.questionCount = count;
-        saveRecord(this.record);
+        this.persistRecord();
         this.audio.play('click');
         this.render(this.buildLevelSelect(), true);
       },
       onTimerToggle: (enabled) => {
         this.record.timerEnabled = enabled;
-        saveRecord(this.record);
+        this.persistRecord();
         this.audio.play('click');
         this.render(this.buildLevelSelect(), true);
       },
@@ -420,7 +506,7 @@ export class GameManager {
       onPractice: (point) => this.startPractice(point),
       onClearProgress: () => {
         this.record = clearLearningProgress(this.record);
-        saveRecord(this.record);
+        this.persistRecord();
         this.showReport();
       },
       onResetAll: () => {
@@ -469,7 +555,7 @@ export class GameManager {
             label: item.label,
           });
         }
-        saveRecord(this.record);
+        this.persistRecord();
         this.audio.play('click');
         this.render(this.buildWardrobe());
       },
@@ -499,7 +585,7 @@ export class GameManager {
     this.stage = stage;
     this.practicePoint = practicePoint;
     this.record.currentDifficulty = level;
-    saveRecord(this.record);
+    this.persistRecord();
 
     this.questions = practicePoint
       ? generatePracticeQuestions(practicePoint, count)
@@ -670,7 +756,7 @@ export class GameManager {
     // 第一次答错就计入惩罚基数，同一题第二次错不再重复计
     if (this.wrongCountCurrent === 1) this.wrongAnswered += 1;
     breakStreak(this.record);
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateStreak();
     // 反馈动画期间短暂锁按钮，结束后第一次错停留本题、第二次错跳下一题
     this.panel?.setLocked(true);
@@ -724,7 +810,7 @@ export class GameManager {
       this.attempts.push(attempt);
       applyAttempt(this.record, attempt);
     }
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateStreak();
     trackEvent('game', 'wrong_skip', `L${this.selectedLevel}`);
 
@@ -776,7 +862,7 @@ export class GameManager {
       this.coinsLostToTimeout += COINS_PER_QUESTION;
       trackEvent('game', 'timeout', `L${this.selectedLevel}`);
     }
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateStreak();
 
     this.machine.schedule(() => this.resumeSameQuestion(), this.reducedMotion ? 120 : 450);
@@ -793,7 +879,7 @@ export class GameManager {
       timestamp: Date.now(),
     });
     this.record.wrongBook = this.record.wrongBook.slice(0, 30);
-    saveRecord(this.record);
+    this.persistRecord();
   }
 
   private handleCorrect(question: Question, value: number, button: HTMLButtonElement): void {
@@ -832,7 +918,7 @@ export class GameManager {
         trackEvent('progress', 'animal_unlock', unlocked);
       }
     }
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateCoins();
     this.updateStreak();
 
@@ -901,7 +987,7 @@ export class GameManager {
     );
     this.newChestsThisLevel = Math.max(0, treasureChestCount(this.record.totalCarrots) - chestsBefore);
     trackEvent('game', 'finish', `L${this.selectedLevel}`, summary.stars);
-    saveRecord(this.record);
+    this.persistRecord();
     this.updateCoins();
     this.bus.emit('carrotsChanged', this.record.totalCarrots);
 
@@ -1004,7 +1090,7 @@ export class GameManager {
     // 余额兑换制：开一个宝箱扣 100 根胡萝卜，已开次数仅作统计
     this.record.totalCarrots = Math.max(0, this.record.totalCarrots - CARROTS_PER_CHEST);
     this.record.openedChests += 1;
-    saveRecord(this.record);
+    this.persistRecord();
     this.audio.play('correct');
     this.bus.emit('carrotsChanged', this.record.totalCarrots);
 

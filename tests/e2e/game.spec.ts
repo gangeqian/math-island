@@ -78,7 +78,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(8);
-  await expect(page.locator('#menu-version')).toHaveText('V1.18.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.19.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
@@ -537,14 +537,14 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.18.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.19.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
-  // 各难度的连对门槛不同：第 1 级 15 题、第 8 级 8 题
+  // 各难度的连对门槛按认知档位标定：第 1 级 15 题、第 8 级 10 题
   await page.locator('[data-action="level"]').click();
   await expect(page.locator('.difficulty-tab[data-level="1"] .difficulty-streak')).toContainText('连对 15 题');
   await page.locator('[data-level="8"]').click();
-  await expect(page.locator('.difficulty-tab[data-level="8"] .difficulty-streak')).toContainText('连对 8 题');
+  await expect(page.locator('.difficulty-tab[data-level="8"] .difficulty-streak')).toContainText('连对 10 题');
   await page.locator('[data-action="back"]').click();
 
   // 再答对一题凑满 15 连对，认识第一只新动物并把连对清零
@@ -938,7 +938,7 @@ test('存档码导出后可在清空的浏览器里导入还原', async ({ page 
     outfit: {}, ownedAccessories: [], rewardSnapshots: [],
   })));
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.18.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.19.0');
 
   // 进入学习记录页导出存档码
   await page.locator('[data-action="report"]').click();

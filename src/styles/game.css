@@ -155,6 +155,81 @@
   justify-content: flex-end;
 }
 
+.menu-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 账号入口：未登录是微信登录按钮，登录后是带昵称的用户牌 */
+.auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px 6px 6px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 5px 0 #d9c9a6, var(--shadow);
+  color: #4a7a3a;
+  font-weight: 900;
+  font-size: clamp(13px, 1.5vw, 16px);
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.12s ease;
+}
+
+.auth-chip:active {
+  transform: translateY(2px);
+  box-shadow: 0 3px 0 #d9c9a6, var(--shadow);
+}
+
+.auth-chip.is-signed-in {
+  padding-right: 12px;
+}
+
+.auth-wechat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #07c160;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.auth-avatar,
+.auth-avatar-fallback {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.auth-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ffd166, #ff8fa3);
+  color: #fff;
+  font-size: 15px;
+}
+
+.auth-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-cloud {
+  color: #07c160;
+  font-size: 15px;
+}
+
 .coin-counter {
   display: inline-flex;
   align-items: center;
