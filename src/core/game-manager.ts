@@ -16,7 +16,21 @@ import type {
 } from './types';
 import { EventBus } from './event-bus';
 import { StateMachine } from './state-machine';
-import { RiverScene } from '../games/river-crossing/river-scene';
+import { createScene, type SceneController, type SceneId } from '../games/types';
+import { generateBeachQuestions } from '../games/beach-treasure/questionGenerator';
+import { beachLevel, regionOfLevel } from '../games/beach-treasure/beachLevels';
+import {
+  ensureBeachProgress,
+  regionUnlocked,
+} from '../games/beach-treasure/progress';
+import {
+  commitBeachLevelCompletion,
+  type BeachCompletionResult,
+} from '../games/beach-treasure/rewardEngine';
+import { commitDig, pendingTreasureRoll, reserveDig } from '../games/beach-treasure/diggingEngine';
+import { renderBeachHub, renderBeachLevels } from '../ui/beach-hub';
+import { renderBeachMap, renderTreasureReveal } from '../ui/beach-map';
+import { renderBeachCollection } from '../ui/beach-collection';
 import { renderMainMenu, updateMenuCarrots, updateMenuCoins } from '../ui/main-menu';
 import { renderLevelSelect } from '../ui/level-select';
 import { QuestionPanel } from '../ui/question-panel';
@@ -57,6 +71,7 @@ import { markBackedUp, shouldRemindBackup, snoozeBackupReminder } from '../servi
 import {
   applyAttempt,
   applyLevelCompletion,
+  calculateCarrotReward,
   createChallengeId,
   summarizeLevel,
   type LevelSummary,
@@ -128,7 +143,13 @@ export class GameManager {
   private answerClockStart: number | null = null;
   private levelStartTime = 0;
 
-  private scene: RiverScene | null = null;
+  private scene: SceneController | null = null;
+  private sceneId: SceneId = 'river';
+  private beachLevelId: number | null = null;
+  private beachRegion = 1;
+  private selectedPit: string | null = null;
+  private digging = false;
+  private beachCompletion: BeachCompletionResult | null = null;
   private panel: QuestionPanel | null = null;
   private gameView: HTMLElement | null = null;
   private pauseOverlay: HTMLElement | null = null;
@@ -297,6 +318,7 @@ export class GameManager {
     const view = renderMainMenu(this.record, {
       onStart: () => this.showLevelSelect(),
       onLevelSelect: () => this.showLevelSelect(),
+      onBeach: () => this.showBeachHub(),
       onPractice: () => this.showPracticeSelect(),
       onReport: () => this.showReport(),
       onToggleSound: () => this.toggleSound(),
@@ -311,6 +333,166 @@ export class GameManager {
       onAccount: () => this.accountMenu(),
     }, { backupReminder: shouldRemindBackup(this.record), auth: this.authOptions() });
     this.render(view);
+  }
+
+  // ——————————————— 沙滩挖宝 ———————————————
+
+  showBeachHub(): void {
+    if (!this.machine.transition('BEACH_HUB')) return;
+    trackPage('/beach');
+    this.disposeScene();
+    const view = renderBeachHub(this.record, {
+      onLevels: (region) => this.showBeachLevels(region),
+      onDig: (region) => this.handleBeachDig(region),
+      onQuickDig: () => this.handleBeachDig(this.beachRegion),
+      onCollection: () => this.showBeachCollection(),
+      onHome: () => this.showMenu(),
+      onToggleLowAge: () => this.toggleLowAgeMode(),
+    });
+    this.render(view);
+  }
+
+  private handleBeachDig(region: number): void {
+    // 没有挖宝券时先去做 5 题关卡，杜绝「不做任务直接挖宝」
+    // 但挖掘中断待恢复的存档要允许进地图展示奖励
+    const progress = ensureBeachProgress(this.record);
+    if (progress.digTokens <= 0 && !progress.pendingDig) {
+      this.showBeachLevels(region);
+      return;
+    }
+    this.showBeachDig(region);
+  }
+
+  private toggleLowAgeMode(): void {
+    const progress = ensureBeachProgress(this.record);
+    progress.lowAgeMode = !progress.lowAgeMode;
+    this.persistRecord();
+    // 重渲染 hub 以反映开关状态；transition 到同一状态恒为 true
+    this.showBeachHub();
+  }
+
+  private showBeachLevels(region: number): void {
+    if (!this.machine.transition('BEACH_LEVELS')) return;
+    this.beachRegion = region;
+    this.render(renderBeachLevels(this.record, region, {
+      onPick: (levelId) => this.startBeachLevel(levelId),
+      onBack: () => this.showBeachHub(),
+    }));
+  }
+
+  private startBeachLevel(levelId: number): void {
+    const config = beachLevel(levelId);
+    if (!regionUnlocked(ensureBeachProgress(this.record), config.region)) return;
+    this.audio.play('click');
+    this.startSession(config.mappedDifficulty, levelId, 5, null, 'beach', levelId);
+  }
+
+  private showBeachDig(region: number): void {
+    if (!this.machine.transition('BEACH_DIG')) return;
+    this.disposeScene();
+    this.beachRegion = region;
+    this.selectedPit = null;
+    this.digging = false;
+    this.renderBeachMapView();
+    if (ensureBeachProgress(this.record).pendingDig) {
+      this.machine.schedule(() => this.revealPendingDig(), this.reducedMotion ? 80 : 400);
+    }
+  }
+
+  private renderBeachMapView(): void {
+    this.render(renderBeachMap(this.record, this.beachRegion, {
+      selectedPit: this.selectedPit,
+      digging: this.digging,
+    }, {
+      onRegion: (region) => {
+        if (!regionUnlocked(ensureBeachProgress(this.record), region)) return;
+        this.audio.play('click');
+        this.showBeachDig(region);
+      },
+      onPick: (pit) => {
+        this.audio.play('click');
+        this.selectedPit = pit;
+        this.digging = false;
+        this.renderBeachMapView();
+      },
+      onConfirm: () => this.confirmDig(),
+      onCancel: () => {
+        this.selectedPit = null;
+        this.renderBeachMapView();
+      },
+      onHome: () => this.showMenu(),
+      onLevels: () => this.showBeachLevels(this.beachRegion),
+      onCollection: () => this.showBeachCollection(),
+    }));
+  }
+
+  private confirmDig(): void {
+    if (!this.selectedPit) return;
+    const pending = reserveDig(this.record, this.selectedPit);
+    if (!pending) {
+      this.renderBeachMapView();
+      return;
+    }
+    this.persistRecord();
+    this.updateCoins();
+    this.digging = true;
+    this.audio.play('jump');
+    if (!this.machine.transition('DIGGING')) return;
+    this.renderBeachMapView();
+    this.machine.schedule(() => this.finishDigAnimation(), this.reducedMotion ? 200 : 900);
+  }
+
+  private finishDigAnimation(): void {
+    if (this.machine.state !== 'DIGGING') return;
+    const result = commitDig(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    this.bus.emit('carrotsChanged', this.record.totalCarrots);
+    if (!result) {
+      this.digging = false;
+      this.showBeachDig(this.beachRegion);
+      return;
+    }
+    this.audio.play('chest');
+    if (!this.machine.transition('TREASURE_REVEAL')) return;
+    this.digging = false;
+    this.renderBeachMapView();
+    const overlay = renderTreasureReveal(result, {
+      onContinue: () => this.continueDig(),
+      onHome: () => this.showMenu(),
+    });
+    this.root.appendChild(overlay);
+    if (result.regionReward) this.audio.play('win');
+  }
+
+  private revealPendingDig(): void {
+    if (this.machine.state !== 'BEACH_DIG') return;
+    const roll = pendingTreasureRoll(this.record);
+    if (!roll) return;
+    const result = commitDig(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    if (!result || !this.machine.transition('TREASURE_REVEAL')) return;
+    this.renderBeachMapView();
+    this.root.appendChild(renderTreasureReveal(result, {
+      onContinue: () => this.continueDig(),
+      onHome: () => this.showMenu(),
+    }));
+  }
+
+  private continueDig(): void {
+    this.root.querySelector('.beach-reveal')?.remove();
+    this.selectedPit = null;
+    this.showBeachDig(this.beachRegion);
+  }
+
+  private showBeachCollection(): void {
+    if (!this.machine.transition('BEACH_COLLECTION')) return;
+    this.render(renderBeachCollection(this.record, {
+      onBack: () => {
+        if (this.machine.state === 'BEACH_COLLECTION') this.showBeachHub();
+      },
+    }));
   }
 
   /** 保存存档到文件：下载 txt 并记录备份指纹 */
@@ -563,12 +745,12 @@ export class GameManager {
   }
 
   startLevel(level: DifficultyLevel, stage: number): void {
-    this.startSession(level, stage, this.record.questionCount, null);
+    this.startSession(level, stage, this.record.questionCount, null, 'river');
   }
 
   private startPractice(point: KnowledgePoint): void {
     this.audio.play('click');
-    this.startSession(this.selectedLevel, 0, this.record.questionCount, point);
+    this.startSession(this.selectedLevel, 0, this.record.questionCount, point, 'river');
   }
 
   private startSession(
@@ -576,20 +758,28 @@ export class GameManager {
     stage: number,
     count: number,
     practicePoint: KnowledgePoint | null,
+    scene: SceneId = 'river',
+    beachLevelId: number | null = null,
   ): void {
     if (!this.machine.transition('QUESTION')) return;
     trackPage('/game');
     trackEvent('game', 'start', `L${level}`, count);
     this.disposeScene();
+    this.sceneId = scene;
+    this.beachLevelId = beachLevelId;
+    this.beachCompletion = null;
     this.selectedLevel = level;
     this.stage = stage;
     this.practicePoint = practicePoint;
-    this.record.currentDifficulty = level;
+    // 数字过河的难度记忆不受沙滩关卡影响
+    if (scene === 'river') this.record.currentDifficulty = level;
     this.persistRecord();
 
-    this.questions = practicePoint
-      ? generatePracticeQuestions(practicePoint, count)
-      : generateQuestions(level, { count });
+    this.questions = scene === 'beach' && beachLevelId
+      ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode)
+      : practicePoint
+        ? generatePracticeQuestions(practicePoint, count)
+        : generateQuestions(level, { count });
     this.questionIndex = 0;
     this.attempts = [];
     this.wrongCountCurrent = 0;
@@ -616,7 +806,9 @@ export class GameManager {
   private buildGameView(): void {
     const view = document.createElement('section');
     view.className = 'page page-game';
-    const label = this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
+    const label = this.sceneId === 'beach'
+      ? `沙滩挖宝 · 第 ${this.beachLevelId} 关`
+      : this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
     view.innerHTML = `
       <header class="game-header safe-top">
         <button class="back-btn" type="button" data-action="home">← 主页</button>
@@ -646,7 +838,7 @@ export class GameManager {
 
     const sceneWrap = view.querySelector('.scene-wrap');
     if (!sceneWrap) return;
-    this.scene = new RiverScene(sceneWrap as HTMLElement, this.questions.length, {
+    this.scene = createScene(this.sceneId, sceneWrap as HTMLElement, this.questions.length, {
       reducedMotion: this.reducedMotion,
       outfit: this.record.outfit,
       style: this.record.rabbitStyle,
@@ -902,8 +1094,8 @@ export class GameManager {
     };
     this.attempts.push(attempt);
     applyAttempt(this.record, attempt);
-    // 超时过的题金币收益归零，其余照常发放
-    if (!this.currentQuestionTimedOut) {
+    // 沙滩金币在通关时按区域一次性发放，不按题发放；过河保持每题 3 枚不变
+    if (!this.currentQuestionTimedOut && this.sceneId !== 'beach') {
       this.record.totalCoins += COINS_PER_QUESTION;
       this.roundCoinsEarned += COINS_PER_QUESTION;
       this.flyCoin(button);
@@ -933,7 +1125,7 @@ export class GameManager {
       }
     };
     // 本题无论是否答错过，兔子都从当前停留处向前跳一格，不再退回起点
-    void this.scene?.jumpTo(this.questionIndex + 1).then(advance);
+    void this.scene?.onCorrect(this.questionIndex + 1).then(advance);
   }
 
   private flyCoin(from: HTMLElement): void {
@@ -977,14 +1169,39 @@ export class GameManager {
       this.wrongAnswered,
     );
     const chestsBefore = treasureChestCount(this.record.totalCarrots);
-    applyLevelCompletion(
-      this.record,
-      this.selectedLevel,
-      this.stage,
-      summary,
-      this.sessionActiveAnswerMs,
-      this.sessionSubmissionCount,
-    );
+    if (this.sceneId === 'beach' && this.beachLevelId !== null) {
+      const firstTryCorrect = this.attempts.filter((attempt) => attempt.firstTryCorrect).length;
+      const carrotCount = calculateCarrotReward(
+        this.selectedLevel,
+        this.sessionActiveAnswerMs,
+        this.questions.length,
+        defaultRandom,
+        0, // 沙滩不因答错扣金币或胡萝卜
+      ).count;
+      this.beachCompletion = commitBeachLevelCompletion(
+        this.record,
+        this.beachLevelId,
+        this.challengeId,
+        firstTryCorrect,
+        carrotCount,
+        this.sessionActiveAnswerMs,
+        this.sessionSubmissionCount,
+      );
+      summary.stars = this.beachCompletion.stars;
+      summary.coinsEarned = this.beachCompletion.applied ? this.beachCompletion.coins : 0;
+      summary.firstCompletion = this.beachCompletion.applied;
+      summary.coinPenalty = 0;
+      summary.carrots.wrongPenalty = 0;
+    } else {
+      applyLevelCompletion(
+        this.record,
+        this.selectedLevel,
+        this.stage,
+        summary,
+        this.sessionActiveAnswerMs,
+        this.sessionSubmissionCount,
+      );
+    }
     this.newChestsThisLevel = Math.max(0, treasureChestCount(this.record.totalCarrots) - chestsBefore);
     trackEvent('game', 'finish', `L${this.selectedLevel}`, summary.stars);
     this.persistRecord();
@@ -992,12 +1209,9 @@ export class GameManager {
     this.bus.emit('carrotsChanged', this.record.totalCarrots);
 
     if (!this.machine.transition('RESULT')) return;
-    this.scene?.setRabbitMood('happy');
-    await this.scene?.jumpTo(this.questions.length + 1);
+    await this.scene?.onFinish(this.questions.length);
     if (this.machine.state !== 'RESULT') return;
-    this.scene?.openChest();
     this.audio.play('chest');
-    this.scene?.celebrate();
     this.audio.play('win');
 
     this.machine.schedule(() => {
@@ -1012,6 +1226,51 @@ export class GameManager {
     this.lastDurationMs = durationMs;
     const canNext = this.practicePoint !== null || (this.stage > 0 && this.stage < LEVELS_PER_DIFFICULTY);
     const wrongCount = this.levelWrongTotal;
+
+    if (this.sceneId === 'beach' && this.beachLevelId !== null) {
+      const levelId = this.beachLevelId;
+      const region = regionOfLevel(levelId);
+      const nextLevel = levelId < 50 ? levelId + 1 : null;
+      this.render(renderResultPanel(
+        this.selectedLevel,
+        this.stage,
+        summary,
+        this.attempts.length,
+        wrongCount,
+        durationMs,
+        nextLevel !== null,
+        {
+          onNext: () => {
+            this.audio.play('click');
+            if (nextLevel !== null) this.startBeachLevel(nextLevel);
+            else this.showBeachHub();
+          },
+          onRetry: () => {
+            this.audio.play('click');
+            this.startBeachLevel(levelId);
+          },
+          onHome: () => this.showMenu(),
+          onOpenChest: () => this.openChest('result'),
+          onBeachDig: () => this.showBeachDig(region),
+        },
+        undefined,
+        this.record.totalCarrots,
+        this.newChestsThisLevel,
+        pendingChestCount(this.record.totalCarrots),
+        this.record.outfit,
+        this.newAnimalThisLevel,
+        this.record.correctStreak,
+        streakThresholdFor(this.selectedLevel),
+        this.timeoutCount,
+        this.coinsLostToTimeout,
+        summary.wrongAnswered,
+        0,
+        0,
+        true,
+      ));
+      return;
+    }
+
     this.render(renderResultPanel(
       this.selectedLevel,
       this.stage,

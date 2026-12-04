@@ -8,7 +8,8 @@ import type {
 } from '../core/types';
 import { ALL_KNOWLEDGE_POINTS } from '../math/statistics';
 import { CARROTS_PER_CHEST } from './chest';
-import { ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, RABBIT_STYLES, isBasicStyle } from './customization';
+import { ALL_STYLES, ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, isBasicStyle } from './customization';
+import { createEmptyBeachProgress, sanitizeBeachProgress } from '../games/beach-treasure/progress';
 
 const STORAGE_KEY = 'number-adventure-save';
 /** V1.16.0 存档版本。新增简单三数四则知识点 mixSimple，迁移时补齐 knowledgeStats。 */
@@ -55,6 +56,7 @@ export function createEmptyRecord(): LearningRecord {
     knowledgeStats,
     wrongBook: [],
     lastStudyDate: '',
+    beachProgress: createEmptyBeachProgress(),
   };
 }
 
@@ -74,7 +76,7 @@ function safeSnapshots(value: unknown): RewardSnapshot[] {
 }
 
 function safeStyle(value: unknown): RabbitStyle {
-  return typeof value === 'string' && RABBIT_STYLES.some((style) => style.id === value)
+  return typeof value === 'string' && ALL_STYLES.some((style) => style.id === value)
     ? value as RabbitStyle
     : 'snow';
 }
@@ -88,7 +90,7 @@ function safeUnlockedStyles(value: unknown, currentStyle: RabbitStyle): RabbitSt
   if (Array.isArray(value)) {
     for (const id of value) {
       if (typeof id !== 'string') continue;
-      if (!RABBIT_STYLES.some((style) => style.id === id)) continue;
+      if (!ALL_STYLES.some((style) => style.id === id)) continue;
       if (isBasicStyle(id as RabbitStyle)) continue;
       if (!list.includes(id as RabbitStyle)) list.push(id as RabbitStyle);
     }
@@ -211,6 +213,7 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
       ? (parsed.wrongBook as LearningRecord['wrongBook'])
       : [],
     lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : '',
+    beachProgress: sanitizeBeachProgress(parsed.beachProgress),
   };
 }
 
@@ -342,5 +345,7 @@ export function clearLearningProgress(record: LearningRecord): LearningRecord {
     rewardSnapshots: [],
     lastChallengeId: '',
     lastStudyDate: '',
+    // 沙滩进度属于学习记录，清空；金币/胡萝卜/装扮等共享资产保留
+    beachProgress: fresh.beachProgress,
   };
 }

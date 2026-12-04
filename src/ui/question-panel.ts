@@ -70,12 +70,13 @@ export class QuestionPanel {
     this.onTimeout = handlers.onTimeout;
     this.timerEnabled = handlers.timerEnabled !== false;
     this.element.innerHTML = `
+      ${question.prompt ? `<div class="question-prompt">${question.prompt}</div>` : ''}
       <div class="question-timer" aria-label="本题倒计时">
         <span class="timer-label">时间</span>
         <span class="timer-track"><span class="timer-fill"></span></span>
         <span class="timer-text"></span>
       </div>
-      <div class="question-expression" aria-live="polite">${question.expression} <span class="question-equal">= ?</span></div>
+      <div class="question-expression" aria-live="polite">${question.expression} ${question.prompt && /[><]/.test(question.expression) ? '' : '<span class="question-equal">= ?</span>'}</div>
       <div class="answer-grid" role="group" aria-label="候选答案">
         ${question.options.map((option, index) => `
           <button class="answer-btn" type="button" data-value="${option}" data-index="${index}" aria-label="答案 ${option}">

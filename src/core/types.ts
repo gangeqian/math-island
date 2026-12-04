@@ -9,7 +9,7 @@ export type Operator = '+' | '-' | '×' | '÷';
 export type RabbitStyle =
   | 'snow' | 'cream' | 'tea' | 'gray' | 'milk'
   | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn'
-  | 'labubu' | 'mengke';
+  | 'labubu' | 'mengke' | 'explorer';
 
 /** 购买造型时使用的货币 */
 export type PurchaseCurrency = 'coins' | 'carrots';
@@ -93,7 +93,18 @@ export type KnowledgePoint =
   | 'div100'                    // 100 以内整除
   | 'mulDiv'                    // 10 以内两数乘积再整除某数
   | 'mixSimple'                 // 简单三数四则混合（乘数、除数均不超过 10，先乘除后加减）
-  | 'mix200';                   // 200 以内三数加减乘除混合（先乘除后加减）
+  | 'mix200'                    // 200 以内三数加减乘除混合（先乘除后加减）
+  // 沙滩挖宝新增知识点：与数字过河的 22 项共存，旧档迁移时自动补 0
+  | 'beachCompare'              // 数字大小比较
+  | 'beachSequence'             // 数字顺序与规律
+  | 'beachWord'                 // 情境应用题
+  | 'beachFill'                 // 算式填空
+  | 'beachMulConcept'           // 乘法概念（几个几相加）
+  | 'beachAverage'              // 平均分概念
+  | 'beachDivision'             // 整除入门
+  | 'beachLogic'                // 规律与逻辑推理
+  | 'beachMultiStep'            // 多步骤综合应用
+  | 'beachChainMix';            // 低龄模式：三个数加减混合（两步）
 
 export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';
 
@@ -133,6 +144,12 @@ export interface Question {
   difficulty: DifficultyLevel;
   knowledgePoint: KnowledgePoint;
   hint: QuestionHint;
+  /** 沙滩应用题题干；数字过河题目没有该字段，面板会按需渲染 */
+  prompt?: string;
+  /** 题目蓝图标识，便于校验与去重 */
+  blueprintId?: string;
+  /** 题目所属场景，缺省为数字过河 */
+  scene?: 'river' | 'beach';
 }
 
 export interface RandomSource {
@@ -245,4 +262,6 @@ export interface LearningRecord {
     timestamp: number;
   }[];
   lastStudyDate: string;
+  /** 沙滩挖宝进度：第二场景独立命名空间，旧存档缺字段时自动补默认值 */
+  beachProgress?: import('../games/beach-treasure/types').BeachProgress;
 }

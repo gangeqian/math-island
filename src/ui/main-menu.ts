@@ -5,7 +5,34 @@ import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services
 import { renderAuthChip, type AuthChipOptions } from './auth-ui';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.19.0';
+export const APP_VERSION = 'V1.20.0';
+
+/** 数字过河入口卡片插画：小兔子在水面石头上过河 */
+function riverCardSvg(): string {
+  return `<svg viewBox="0 0 120 80" role="img" aria-hidden="true">
+    <defs><linearGradient id="rvWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd8f5"/><stop offset="1" stop-color="#4fb0e0"/></linearGradient></defs>
+    <rect x="0" y="44" width="120" height="36" rx="14" fill="url(#rvWater)"/>
+    <path d="M0 52 q12 -6 24 0 t24 0 t24 0 t24 0 t24 0" fill="none" stroke="#fff" stroke-width="2.5" opacity=".7"/>
+    <ellipse cx="30" cy="60" rx="12" ry="6" fill="#c9a36b"/><ellipse cx="62" cy="60" rx="12" ry="6" fill="#c9a36b"/><ellipse cx="94" cy="60" rx="12" ry="6" fill="#c9a36b"/>
+    <g transform="translate(50 30)"><ellipse cx="12" cy="24" rx="12" ry="14" fill="#fff" stroke="#f0c9d6" stroke-width="2"/>
+      <ellipse cx="6" cy="8" rx="4" ry="10" fill="#fff" stroke="#f0c9d6" stroke-width="2"/><ellipse cx="18" cy="8" rx="4" ry="10" fill="#fff" stroke="#f0c9d6" stroke-width="2"/>
+      <circle cx="8" cy="22" r="1.6" fill="#444"/><circle cx="17" cy="22" r="1.6" fill="#444"/><circle cx="12.5" cy="26" r="1.6" fill="#ff8fa3"/></g>
+  </svg>`;
+}
+
+/** 沙滩挖宝入口卡片插画：沙滩、沙坑与闪亮宝箱 */
+function beachCardSvg(): string {
+  return `<svg viewBox="0 0 120 80" role="img" aria-hidden="true">
+    <defs><linearGradient id="bcSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfeaf7"/><stop offset="1" stop-color="#e9f7d9"/></linearGradient></defs>
+    <rect x="0" y="0" width="120" height="80" rx="14" fill="url(#bcSky)"/>
+    <path d="M0 46 q30 -8 60 0 t60 0 V80 H0 Z" fill="#f5d98f"/>
+    <path d="M0 46 q30 -8 60 0 t60 0" fill="none" stroke="#4fb8e8" stroke-width="4"/>
+    <ellipse cx="34" cy="62" rx="13" ry="5" fill="#dcb06a"/><path d="M24 62 q10 7 20 0" fill="none" stroke="#b98b45" stroke-width="2"/>
+    <g transform="translate(70 40)"><rect x="0" y="14" width="30" height="20" rx="3" fill="#b5763a" stroke="#8a5324" stroke-width="2"/>
+      <path d="M0 14 q15 -14 30 0 Z" fill="#c98a49" stroke="#8a5324" stroke-width="2"/><rect x="12" y="18" width="6" height="9" rx="2" fill="#ffd35c"/>
+      <path d="M15 2 l2 4 4 1 -4 1 -2 4 -2 -4 -4 -1 4 -1 Z" fill="#fff3a8"/></g>
+  </svg>`;
+}
 
 export interface MainMenuHandlers {
   onStart: () => void;
@@ -27,6 +54,8 @@ export interface MainMenuHandlers {
   onSignIn: () => void;
   /** 打开账号菜单，展示退出登录 */
   onAccount: () => void;
+  /** 进入第二场景沙滩挖宝 */
+  onBeach: () => void;
 }
 
 export interface MainMenuOptions {
@@ -87,8 +116,20 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
       <div class="menu-hero">
         <div class="logo-badge">${starSvg(true)}<span>数学小游戏</span></div>
         <h1 class="game-logo">数字探险岛</h1>
-        <p class="game-subtitle">数字过河</p>
-        <p class="menu-desc">答对题目，帮小兔子跳过河流，找到对岸的宝箱！</p>
+        <p class="game-subtitle">两个游戏，一起探险</p>
+        <p class="menu-desc">选一个开始吧！</p>
+        <div class="menu-game-picker">
+          <button class="game-card game-card-river" type="button" data-action="start" aria-label="数字过河">
+            <span class="game-card-art">${riverCardSvg()}</span>
+            <span class="game-card-title">数字过河</span>
+            <span class="game-card-desc">答对题目，帮小兔子跳过河流</span>
+          </button>
+          <button class="game-card game-card-beach" type="button" data-action="beach" aria-label="沙滩挖宝">
+            <span class="game-card-art">${beachCardSvg()}</span>
+            <span class="game-card-title">沙滩挖宝</span>
+            <span class="game-card-desc">闯关挖宝，认识海洋小伙伴</span>
+          </button>
+        </div>
       </div>
       <div class="menu-mascot" id="menu-mascot">${rabbitSvg('happy', record.outfit, record.rabbitStyle, record.rabbitTint)}</div>
       <div class="menu-smart-chip">
@@ -104,8 +145,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
         </span>
       </button>
       <div class="menu-actions">
-        <button class="btn btn-primary btn-start" type="button" data-action="start">开始游戏</button>
-        <button class="btn btn-secondary" type="button" data-action="level">选择关卡</button>
+        <button class="btn btn-secondary" type="button" data-action="level">过河选关</button>
         <button class="btn btn-secondary" type="button" data-action="practice">专项练习</button>
         <button class="btn btn-secondary" type="button" data-action="style">换造型</button>
         <button class="btn btn-secondary" type="button" data-action="wardrobe">我的装扮</button>
@@ -118,6 +158,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   `;
 
   section.querySelector('[data-action="start"]')?.addEventListener('click', handlers.onStart);
+  section.querySelector('[data-action="beach"]')?.addEventListener('click', handlers.onBeach);
   section.querySelector('[data-action="level"]')?.addEventListener('click', handlers.onLevelSelect);
   section.querySelector('[data-action="practice"]')?.addEventListener('click', handlers.onPractice);
   section.querySelector('[data-action="report"]')?.addEventListener('click', handlers.onReport);

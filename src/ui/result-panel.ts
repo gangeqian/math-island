@@ -10,6 +10,7 @@ export interface ResultHandlers {
   onRetry: () => void;
   onHome: () => void;
   onOpenChest: () => void;
+  onBeachDig?: () => void;
 }
 
 function formatDuration(ms: number): string {
@@ -40,6 +41,7 @@ export function renderResultPanel(
   wrongAnswered = 0,
   coinPenalty = 0,
   carrotPenalty = 0,
+  beachMode = false,
 ): HTMLElement {
   const section = document.createElement('section');
   const worn = Object.values(outfit).filter(Boolean);
@@ -110,7 +112,7 @@ export function renderResultPanel(
       </div>
       <p class="result-encourage">真棒！休息一下，再玩一局也很好。</p>
       <div class="result-actions">
-        <button class="btn btn-primary" type="button" data-action="next">${nextLabel ?? (canNext ? '下一关' : '返回关卡')}</button>
+        ${beachMode ? '<button class="btn btn-fruit" type="button" data-action="beach-dig">🏖️ 去沙滩挖宝</button>' : `<button class="btn btn-primary" type="button" data-action="next">${nextLabel ?? (canNext ? '下一关' : '返回关卡')}</button>`}
         <button class="btn btn-secondary" type="button" data-action="retry">再玩一次</button>
         <button class="btn btn-ghost" type="button" data-action="home">返回主页</button>
       </div>
@@ -120,5 +122,6 @@ export function renderResultPanel(
   section.querySelector('[data-action="retry"]')?.addEventListener('click', handlers.onRetry);
   section.querySelector('[data-action="home"]')?.addEventListener('click', handlers.onHome);
   section.querySelector('[data-action="open-chest"]')?.addEventListener('click', handlers.onOpenChest);
+  section.querySelector('[data-action="beach-dig"]')?.addEventListener('click', () => handlers.onBeachDig?.());
   return section;
 }

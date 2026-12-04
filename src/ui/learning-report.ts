@@ -102,7 +102,11 @@ export function renderLearningReport(record: LearningRecord, handlers: ReportHan
   // 余额兑换制：展示当前余额可兑换的宝箱数，与主页、结算页口径一致
   const chestCount = treasureChestCount(record.totalCarrots);
 
-  const knowledgeRows = ALL_KNOWLEDGE_POINTS.map((point) => {
+  // 沙滩知识点只在真正练过时才显示，保持数字过河学习报告的原有 23 行布局
+  const visiblePoints = ALL_KNOWLEDGE_POINTS.filter(
+    (point) => !point.startsWith('beach') || (record.knowledgeStats[point]?.total ?? 0) > 0,
+  );
+  const knowledgeRows = visiblePoints.map((point) => {
     const stat = record.knowledgeStats[point];
     const total = stat?.total ?? 0;
     const correct = stat?.firstTryCorrect ?? 0;

@@ -18,7 +18,7 @@ import { defaultRandom } from '../math/random';
 import { effortTierFor, type EffortTier } from '../math/difficulty';
 
 /** 造型类别：前五款是兔子本体，后八款是购买解锁的伙伴造型 */
-export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke';
+export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke' | 'explorer';
 
 /** 兔子造型：毛色、耳内色、斑点、耳型，以及是否免费与购买价格 */
 export interface RabbitStyleDef {
@@ -53,8 +53,15 @@ export const RABBIT_STYLES: RabbitStyleDef[] = [
   { id: 'mengke', name: '爱心萌可', description: '粉嘟嘟的小精灵，长发飘飘额头闪着爱心', fur: '#FFC9DD', furShade: '#F0A6C2', earInner: '#FFE3EE', earType: 'none', spots: false, kind: 'mengke', basic: false, priceCoins: 4000, priceCarrots: 750 },
 ];
 
+/** 传奇探险家只由沙滩区域奖励解锁，不进入可购买列表，保持原有 13 款造型契约不变 */
+export const SPECIAL_STYLES: RabbitStyleDef[] = [
+  { id: 'explorer', name: '传奇探险家', description: '戴探险帽、挂罗盘的金色小兔子，沙滩终极荣誉', fur: '#FFE0A3', furShade: '#E7B95F', earInner: '#FFB9C6', earType: 'long', spots: false, kind: 'explorer', basic: false, priceCoins: 0, priceCarrots: 0 },
+];
+
+export const ALL_STYLES: RabbitStyleDef[] = [...RABBIT_STYLES, ...SPECIAL_STYLES];
+
 export function styleById(id: RabbitStyle): RabbitStyleDef {
-  return RABBIT_STYLES.find((style) => style.id === id) ?? RABBIT_STYLES[0];
+  return ALL_STYLES.find((style) => style.id === id) ?? RABBIT_STYLES[0];
 }
 
 /** 五款基本造型，开局全部免费解锁 */
@@ -83,7 +90,8 @@ export function buyStyle(
 ): BuyStyleResult {
   const def = styleById(id);
   const price = currency === 'carrots' ? def.priceCarrots : def.priceCoins;
-  if (def.basic || record.unlockedStyles.includes(id) || price <= 0) {
+  // 传奇探险家是区域奖励专属造型，不能购买
+  if (id === 'explorer' || def.basic || record.unlockedStyles.includes(id) || price <= 0) {
     return { ok: false, price, currency };
   }
   const balance = currency === 'carrots' ? record.totalCarrots : record.totalCoins;

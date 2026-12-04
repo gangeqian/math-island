@@ -239,6 +239,16 @@ export function getKnowledgeLabel(point: KnowledgePoint): string {
     mulDiv: '乘除混合',
     mixSimple: '简单三数四则',
     mix200: '四则混合运算',
+    beachCompare: '数字比大小',
+    beachSequence: '数字规律',
+    beachWord: '情境应用题',
+    beachFill: '算式填空',
+    beachMulConcept: '乘法概念',
+    beachAverage: '平均分',
+    beachDivision: '除法入门',
+    beachLogic: '逻辑推理',
+    beachMultiStep: '多步综合',
+    beachChainMix: '三数加减混合',
   };
   return labels[point];
 }

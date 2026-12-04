@@ -1,16 +1,9 @@
 import { animalSvg, chestSvg, cloudSvg, flowerSvg, rabbitSvg, stoneSvg, starSvg, treeSvg } from '../../art/svg';
 import type { AnimalId, FruitId, Outfit, RabbitStyle } from '../../core/types';
 import { MAX_CHEERING_ANIMALS } from '../../services/customization';
+import type { RabbitMood, SceneController, SceneOptions } from '../types';
 
-interface SceneOptions {
-  reducedMotion: boolean;
-  outfit: Outfit;
-  style: RabbitStyle;
-  tint: FruitId | null;
-  cheeringAnimals: AnimalId[];
-}
-
-export class RiverScene {
+export class RiverScene implements SceneController {
   private readonly container: HTMLElement;
   private readonly stoneCount: number;
   private readonly reducedMotion: boolean;
@@ -127,7 +120,7 @@ export class RiverScene {
     this.container.classList.toggle('reduced-motion', this.reducedMotion);
   }
 
-  setRabbitMood(mood: 'idle' | 'jump' | 'happy'): void {
+  setRabbitMood(mood: RabbitMood): void {
     if (!this.rabbitEl) return;
     this.rabbitEl.innerHTML = rabbitSvg(mood, this.outfit, this.style, this.tint);
   }
@@ -192,6 +185,19 @@ export class RiverScene {
       this.container.appendChild(particle);
       this.particles.push(particle);
     }
+  }
+
+  /** 场景协议：答对一题，兔子向前跳一格 */
+  async onCorrect(step: number): Promise<void> {
+    await this.jumpTo(step);
+  }
+
+  /** 场景协议：通关时兔子到达对岸、打开宝箱并庆祝 */
+  async onFinish(total: number): Promise<void> {
+    this.setRabbitMood('happy');
+    await this.jumpTo(total + 1);
+    this.openChest();
+    this.celebrate();
   }
 
   dispose(): void {

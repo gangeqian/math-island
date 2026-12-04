@@ -30,7 +30,7 @@ const MOCK_ADAPTER = `
 test('未接入云服务时不显示登录入口', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.auth-chip')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '开始游戏' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '数字过河' })).toBeVisible();
 });
 
 test('注入云适配器后出现微信登录，登录与退出走通', async ({ page }) => {

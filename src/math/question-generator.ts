@@ -129,6 +129,17 @@ const PRACTICE_LEVEL: Record<KnowledgePoint, DifficultyLevel> = {
   mulDiv: 18,
   mixSimple: 19,
   mix200: 20,
+  // 沙滩新增知识点映射到最接近的既有难度，保证练习模式仍可用
+  beachCompare: 2,
+  beachSequence: 7,
+  beachWord: 8,
+  beachFill: 9,
+  beachMulConcept: 14,
+  beachAverage: 17,
+  beachDivision: 17,
+  beachLogic: 13,
+  beachMultiStep: 20,
+  beachChainMix: 20,
 };
 
 export function generatePracticeQuestions(point: KnowledgePoint, count: number): Question[] {

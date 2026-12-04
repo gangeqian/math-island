@@ -134,7 +134,9 @@ export function isFreshRecord(record: LearningRecord | null): boolean {
   return record.totalQuestions === 0 &&
     record.completedLevels.length === 0 &&
     record.totalCoins === 0 &&
-    record.totalCarrots === 0;
+    record.totalCarrots === 0 &&
+    (record.beachProgress?.completedLevels.length ?? 0) === 0 &&
+    (record.beachProgress?.digTokens ?? 0) === 0;
 }
 
 export type MergeDecision = 'upload' | 'download' | 'ask';

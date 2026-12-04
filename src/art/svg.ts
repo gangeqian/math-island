@@ -1,4 +1,6 @@
 import type { AccessoryColor, AccessorySlot, FruitId, Outfit, RabbitStyle } from '../core/types';
+import type { TreasureArt } from '../games/beach-treasure/types';
+import { treasureArtSvg } from './treasure-art';
 import { colorByName } from '../services/chest';
 import { fruitById, styleById } from '../services/customization';
 
@@ -299,6 +301,12 @@ export function rabbitSvg(
   const hairpin = outfit.hairpin ? hairpinLayer(colorByName(outfit.hairpin.colorName)) : '';
   const handbag = outfit.handbag ? handbagLayer(colorByName(outfit.handbag.colorName)) : '';
   const braid = outfit.braid ? braidLayer(colorByName(outfit.braid.colorName)) : '';
+  const explorerGear = style === 'explorer' ? `
+      <path d="M34 58 Q70 18 106 58 L104 64 Q70 46 36 64 Z" fill="#C9952F" stroke="#8A6418" stroke-width="2"/>
+      <path d="M28 60 Q70 34 112 60 L108 68 Q70 48 32 68 Z" fill="#F2C75C" stroke="#A97B1E" stroke-width="2"/>
+      <circle cx="70" cy="42" r="7" fill="#FFE9A8" stroke="#A97B1E" stroke-width="2"/>
+      <circle cx="111" cy="126" r="9" fill="#FFF0C2" stroke="#A97B1E" stroke-width="2"/>
+      <path d="M111 121 L111 126 L115 129" fill="none" stroke="#B23A2B" stroke-width="2" stroke-linecap="round"/>` : '';
   // 拉布布用专属长尖耳与普通造型区分，其余沿用 earsLayer
   const ears = def.kind === 'labubu'
     ? labubuEarsLayer(fur, furShade, earInner)
@@ -356,6 +364,7 @@ export function rabbitSvg(
       ${handbag}
       ${hat}
       ${crown}
+      ${explorerGear}
     </g>
   `, 'rabbit-svg');
 }
@@ -836,4 +845,97 @@ export function rabbitEatingSvg(style: RabbitStyle = 'snow', tint: FruitId | nul
       <path d="M160 40 L163 48 L171 51 L163 54 L160 62 L157 54 L149 51 L157 48 Z" fill="#FF8FA3"/>
     </g>
   `, 'rabbit-eating-svg');
+}
+
+/** 沙滩背景：天空、海浪、金沙滩与远处小岛，尺寸与过河场景保持一致 */
+export function beachBackgroundSvg(sky = '#8bd8f7', sea = '#4fb8e8', sand = '#f6db94'): string {
+  const skyId = uniqueId('beachSky');
+  const seaId = uniqueId('beachSea');
+  const sandId = uniqueId('beachSand');
+  return wrap('0 0 1200 520', `
+    <defs>
+      <linearGradient id="${skyId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${sky}"/><stop offset="100%" stop-color="#FFF6DC"/>
+      </linearGradient>
+      <linearGradient id="${seaId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${sea}"/><stop offset="100%" stop-color="#2C8FC0"/>
+      </linearGradient>
+      <linearGradient id="${sandId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${sand}"/><stop offset="100%" stop-color="#E4BE73"/>
+      </linearGradient>
+    </defs>
+    <rect width="1200" height="520" fill="url(#${skyId})"/>
+    <circle cx="1010" cy="82" r="48" fill="#FFE486" opacity="0.95"/>
+    <circle cx="1010" cy="82" r="66" fill="#FFE486" opacity="0.18"/>
+    <g class="beach-clouds" fill="#fff" opacity="0.82">
+      <ellipse cx="170" cy="76" rx="56" ry="20"/><ellipse cx="214" cy="66" rx="38" ry="24"/><ellipse cx="252" cy="78" rx="44" ry="17"/>
+      <ellipse cx="680" cy="54" rx="44" ry="16"/><ellipse cx="716" cy="46" rx="30" ry="19"/><ellipse cx="748" cy="56" rx="34" ry="14"/>
+    </g>
+    <path d="M0 210 Q300 188 600 212 T1200 206 L1200 520 L0 520 Z" fill="url(#${seaId})"/>
+    <g class="beach-waves" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.62">
+      <path d="M-40 268 Q40 250 120 268 T280 268 T440 268 T600 268 T760 268 T920 268 T1080 268 T1240 268"/>
+      <path d="M-40 312 Q40 294 120 312 T280 312 T440 312 T600 312 T760 312 T920 312 T1080 312 T1240 312" opacity="0.45"/>
+    </g>
+    <path d="M0 330 Q300 304 600 336 T1200 326 L1200 520 L0 520 Z" fill="url(#${sandId})"/>
+    <path d="M0 342 Q300 318 600 348 T1200 338" fill="none" stroke="#FFF3CE" stroke-width="7" opacity="0.8"/>
+    <g fill="#D9AE63" opacity="0.42">
+      <circle cx="90" cy="430" r="3"/><circle cx="310" cy="470" r="2.5"/><circle cx="520" cy="410" r="3"/>
+      <circle cx="760" cy="455" r="2.5"/><circle cx="980" cy="420" r="3"/><circle cx="1120" cy="476" r="2.5"/>
+    </g>
+  `, 'beach-bg-svg');
+}
+
+/** 椰子树 */
+export function palmTreeSvg(variant = 0): string {
+  const lean = variant % 2 === 0 ? -1 : 1;
+  return wrap('0 0 120 200', `
+    <path d="M54 196 Q60 120 ${68 + lean * 12} 58" fill="none" stroke="#9B6B3F" stroke-width="12" stroke-linecap="round"/>
+    <path d="M54 196 Q60 120 ${68 + lean * 12} 58" fill="none" stroke="#C79560" stroke-width="6" stroke-linecap="round"/>
+    <g fill="#3EA66B">
+      <path d="M${68 + lean * 12} 58 Q${20 + lean * 12} 20 ${4 + lean * 12} 60 Q${34 + lean * 12} 44 ${68 + lean * 12} 58 Z"/>
+      <path d="M${68 + lean * 12} 58 Q${118 + lean * 12} 20 ${116 + lean * 12} 66 Q${92 + lean * 12} 44 ${68 + lean * 12} 58 Z"/>
+      <path d="M${68 + lean * 12} 58 Q${40 + lean * 12} 4 ${30 + lean * 12} 18 Q${54 + lean * 12} 36 ${68 + lean * 12} 58 Z"/>
+      <path d="M${68 + lean * 12} 58 Q${100 + lean * 12} 4 ${108 + lean * 12} 20 Q${86 + lean * 12} 38 ${68 + lean * 12} 58 Z"/>
+    </g>
+    <circle cx="${66 + lean * 12}" cy="64" r="6" fill="#8B5E34"/>
+    <circle cx="${78 + lean * 12}" cy="68" r="5" fill="#A97442"/>
+  `, 'palm-tree-svg');
+}
+
+/** 贝壳 */
+export function shellSvg(color = '#FFB3C6'): string {
+  return wrap('0 0 80 70', `
+    <path d="M8 58 Q16 12 40 10 Q64 12 72 58 Z" fill="${color}" stroke="#C8718B" stroke-width="3"/>
+    <path d="M40 12 Q34 34 24 56 M40 12 Q40 34 40 56 M40 12 Q46 34 56 56" fill="none" stroke="#FFF4F7" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+    <path d="M6 58 Q40 68 74 58" fill="none" stroke="#C8718B" stroke-width="3" stroke-linecap="round"/>
+  `, 'shell-svg');
+}
+
+/** 铲子 */
+export function shovelSvg(): string {
+  return wrap('0 0 80 120', `
+    <rect x="34" y="6" width="12" height="62" rx="6" fill="#B5793F" stroke="#8A592D" stroke-width="2"/>
+    <path d="M24 66 Q40 58 56 66 L62 100 Q40 116 18 100 Z" fill="#D9E3E8" stroke="#8FA3AE" stroke-width="3"/>
+    <path d="M40 62 L40 104" stroke="#AEBFC8" stroke-width="2"/>
+  `, 'shovel-svg');
+}
+
+/** 沙坑：dug=true 显示挖开的坑与铲痕 */
+export function sandPitSvg(dug = false): string {
+  return wrap('0 0 100 60', `
+    <ellipse cx="50" cy="34" rx="42" ry="20" fill="${dug ? '#C79A55' : '#F0D08A'}" stroke="#D8B26B" stroke-width="3"/>
+    ${dug
+      ? `<ellipse cx="50" cy="36" rx="27" ry="12" fill="#A97B45"/>
+         <path d="M24 40 Q50 54 76 40" fill="none" stroke="#8B6234" stroke-width="3" stroke-linecap="round"/>
+         <circle cx="32" cy="26" r="2.5" fill="#EBC985"/><circle cx="68" cy="26" r="2.5" fill="#EBC985"/>`
+      : `<path d="M34 30 Q50 24 66 30" fill="none" stroke="#FFF0C8" stroke-width="3" stroke-linecap="round"/>`}
+  `, 'sand-pit-svg');
+}
+
+/**
+ * 宝物图标：委托给独立的 treasure-art 模块。
+ * 24 件宝物各有独立、带渐变/高光/阴影的立体图标，不再共用。
+ */
+export function treasureSvg(art: TreasureArt): string {
+  return treasureArtSvg(art);
 }

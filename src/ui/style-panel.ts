@@ -1,6 +1,6 @@
 import { rabbitSvg } from '../art/svg';
 import type { LearningRecord, PurchaseCurrency, RabbitStyle } from '../core/types';
-import { RABBIT_STYLES, isStyleUnlocked, styleById } from '../services/customization';
+import { ALL_STYLES, RABBIT_STYLES, SPECIAL_STYLES, isStyleUnlocked, styleById } from '../services/customization';
 import { coinSvg, carrotSvg } from '../art/svg';
 
 export interface StylePanelHandlers {
@@ -13,9 +13,14 @@ export interface StylePanelHandlers {
 export function renderStylePanel(record: LearningRecord, handlers: StylePanelHandlers): HTMLElement {
   const section = document.createElement('section');
   section.className = 'page page-style';
-  const unlockedCount = RABBIT_STYLES.filter((style) => isStyleUnlocked(record, style.id)).length;
+  const unlockedCount = ALL_STYLES.filter((style) => isStyleUnlocked(record, style.id)).length;
 
-  const cards = RABBIT_STYLES.map((style) => {
+  // 传奇探险家是隐藏奖励：解锁前不出现在 13 款商店列表里
+  const visibleStyles = [
+    ...RABBIT_STYLES,
+    ...SPECIAL_STYLES.filter((style) => isStyleUnlocked(record, style.id)),
+  ];
+  const cards = visibleStyles.map((style) => {
     const unlocked = isStyleUnlocked(record, style.id);
     const active = style.id === record.rabbitStyle;
     const canAffordCoins = record.totalCoins >= style.priceCoins;
@@ -25,13 +30,15 @@ export function renderStylePanel(record: LearningRecord, handlers: StylePanelHan
       foot = '<span class="style-card-state is-active">正在使用</span>';
     } else if (unlocked) {
       foot = '<span class="style-card-state">点我换上</span>';
+    } else if (style.id === 'explorer') {
+      foot = '<span class="style-card-state">沙滩终极奖励 · 不可购买</span>';
     } else {
       foot = `<span class="style-card-price">
         <button type="button" class="style-buy-btn ${canAffordCoins ? '' : 'is-poor'}" data-buy="coins" data-style="${style.id}">${coinSvg()}${style.priceCoins}</button>
         <button type="button" class="style-buy-btn ${canAffordCarrots ? '' : 'is-poor'}" data-buy="carrots" data-style="${style.id}">${carrotSvg()}${style.priceCarrots}</button>
       </span>`;
     }
-    const badge = style.basic ? '' : `<span class="style-card-badge">购买款</span>`;
+    const badge = style.basic ? '' : style.id === 'explorer' ? '<span class="style-card-badge">传奇奖励</span>' : `<span class="style-card-badge">购买款</span>`;
     return `
       <div class="style-card ${active ? 'is-active' : ''} ${unlocked ? '' : 'is-locked'}"
         data-style="${style.id}">
@@ -47,7 +54,7 @@ export function renderStylePanel(record: LearningRecord, handlers: StylePanelHan
     <header class="page-header">
       <button class="back-btn" type="button" data-action="back">← 返回主页</button>
       <h2>换造型</h2>
-      <div class="header-coins">已解锁 ${unlockedCount}/${RABBIT_STYLES.length}</div>
+      <div class="header-coins">已解锁 ${unlockedCount}/${ALL_STYLES.length}</div>
     </header>
     <div class="style-body">
       <div class="style-preview">

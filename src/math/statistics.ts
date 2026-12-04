@@ -30,6 +30,9 @@ export const ALL_KNOWLEDGE_POINTS: KnowledgePoint[] = [
   'mulAddSub100',
   'div100', 'mulDiv',
   'mixSimple', 'mix200',
+  'beachCompare', 'beachSequence', 'beachWord', 'beachFill',
+  'beachMulConcept', 'beachAverage', 'beachDivision', 'beachLogic', 'beachMultiStep',
+  'beachChainMix',
 ];
 
 export function summarizeKnowledge(attempts: QuestionAttempt[]): KnowledgeStat[] {
