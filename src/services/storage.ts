@@ -10,6 +10,7 @@ import { ALL_KNOWLEDGE_POINTS } from '../math/statistics';
 import { CARROTS_PER_CHEST } from './chest';
 import { ALL_STYLES, ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, isBasicStyle } from './customization';
 import { createEmptyBeachProgress, sanitizeBeachProgress } from '../games/beach-treasure/progress';
+import { createEmptyJungleProgress, sanitizeJungleProgress } from '../games/jungle-adventure/progress';
 
 const STORAGE_KEY = 'number-adventure-save';
 /** V1.16.0 存档版本。新增简单三数四则知识点 mixSimple，迁移时补齐 knowledgeStats。 */
@@ -57,6 +58,7 @@ export function createEmptyRecord(): LearningRecord {
     wrongBook: [],
     lastStudyDate: '',
     beachProgress: createEmptyBeachProgress(),
+    jungleProgress: createEmptyJungleProgress(),
   };
 }
 
@@ -214,6 +216,7 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
       : [],
     lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : '',
     beachProgress: sanitizeBeachProgress(parsed.beachProgress),
+    jungleProgress: sanitizeJungleProgress(parsed.jungleProgress),
   };
 }
 
@@ -345,7 +348,8 @@ export function clearLearningProgress(record: LearningRecord): LearningRecord {
     rewardSnapshots: [],
     lastChallengeId: '',
     lastStudyDate: '',
-    // 沙滩进度属于学习记录，清空；金币/胡萝卜/装扮等共享资产保留
+    // 沙滩/丛林进度属于学习记录，清空；金币/胡萝卜/装扮等共享资产保留
     beachProgress: fresh.beachProgress,
+    jungleProgress: fresh.jungleProgress,
   };
 }

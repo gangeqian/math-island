@@ -2,6 +2,7 @@ import type { AnimalId, FruitId, Outfit, RabbitStyle } from '../core/types';
 import type { SceneId } from './beach-treasure/types';
 import { RiverScene } from './river-crossing/river-scene';
 import { BeachScene } from './beach-treasure/beach-scene';
+import { JungleScene } from './jungle-adventure/jungle-scene';
 
 export type { SceneId };
 
@@ -37,6 +38,7 @@ export function createScene(
   questionCount: number,
   options: SceneOptions,
 ): SceneController {
+  if (sceneId === 'jungle') return new JungleScene(container, questionCount, options);
   return sceneId === 'beach'
     ? new BeachScene(container, questionCount, options)
     : new RiverScene(container, questionCount, options);

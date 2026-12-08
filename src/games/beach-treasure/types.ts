@@ -1,7 +1,7 @@
 import type { DifficultyLevel, KnowledgePoint } from '../../core/types';
 
-/** 沙滩挖宝的场景标识 */
-export type SceneId = 'river' | 'beach';
+/** 游戏场景标识：数字过河 / 沙滩挖宝 / 丛林探险 */
+export type SceneId = 'river' | 'beach' | 'jungle';
 
 /** 沙坑状态：已选只存在 UI 瞬时态，落盘时只有 available/digging/dug/reward-revealed */
 export type PitState = 'available' | 'selected' | 'digging' | 'dug' | 'reward-revealed';

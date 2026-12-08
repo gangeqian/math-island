@@ -140,6 +140,17 @@ const PRACTICE_LEVEL: Record<KnowledgePoint, DifficultyLevel> = {
   beachLogic: 13,
   beachMultiStep: 20,
   beachChainMix: 20,
+  // 丛林新增知识点映射到最接近的既有难度，保证练习模式仍可用
+  jungleCompare: 2,
+  jungleSequence: 7,
+  jungleWord: 8,
+  jungleFill: 9,
+  jungleLogic: 13,
+  jungleMultiStep: 20,
+  jungleChainMix: 20,
+  jungleMulConcept: 14,
+  jungleAverage: 17,
+  jungleDivision: 17,
 };
 
 export function generatePracticeQuestions(point: KnowledgePoint, count: number): Question[] {

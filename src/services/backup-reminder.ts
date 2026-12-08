@@ -30,6 +30,11 @@ export function progressFingerprint(record: LearningRecord): string {
     record.beachProgress?.completedLevels.length ?? 0,
     record.beachProgress?.digTokens ?? 0,
     Object.values(record.beachProgress?.pits ?? {}).filter((state) => state === 'dug' || state === 'reward-revealed').length,
+    record.jungleProgress?.completedLevels.length ?? 0,
+    record.jungleProgress?.explorationTokens ?? 0,
+    record.jungleProgress?.totalExplorations ?? 0,
+    Object.keys(record.jungleProgress?.treasureCollection ?? {}).length,
+    Object.keys(record.jungleProgress?.animals ?? {}).length,
   ].join('|');
 }
 

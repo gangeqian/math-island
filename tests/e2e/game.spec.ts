@@ -78,7 +78,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
   await page.reload();
   await expect(page.locator('.game-logo')).toHaveText('数字探险岛');
   await expect(page.locator('.menu-actions .btn')).toHaveCount(7);
-  await expect(page.locator('#menu-version')).toHaveText('V1.20.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.21.0');
   await page.screenshot({ path: `${SHOTS}/01-home.png`, fullPage: true });
 
   await page.locator('[data-action="start"]').click();
@@ -146,7 +146,7 @@ test('主页、答题、提示、结算与存档完整闭环', async ({ page }) 
 
   await page.locator('[data-action="report"]').click();
   await expect(page.locator('.report-summary')).toBeVisible();
-  await expect(page.locator('.knowledge-row')).toHaveCount(23);
+  await expect(page.locator('.knowledge-row')).toHaveCount(33);
   // 错题本排在知识点掌握之前
   await expect(page.locator('.report-section h3').first()).toContainText('错题本');
   await page.screenshot({ path: `${SHOTS}/06-report.png`, fullPage: true });
@@ -537,7 +537,7 @@ test('连对达到难度门槛认识新朋友，答错清零连对进度', async
     }));
   });
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.20.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.21.0');
   await expect(page.locator('.streak-chip')).toContainText('连对 14/15');
 
   // 各难度的连对门槛按认知档位标定：第 1 级 15 题、第 8 级 10 题
@@ -938,7 +938,7 @@ test('存档码导出后可在清空的浏览器里导入还原', async ({ page 
     outfit: {}, ownedAccessories: [], rewardSnapshots: [],
   })));
   await page.reload();
-  await expect(page.locator('#menu-version')).toHaveText('V1.20.0');
+  await expect(page.locator('#menu-version')).toHaveText('V1.21.0');
 
   // 进入学习记录页导出存档码
   await page.locator('[data-action="report"]').click();

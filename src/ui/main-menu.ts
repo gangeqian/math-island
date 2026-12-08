@@ -5,7 +5,7 @@ import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services
 import { renderAuthChip, type AuthChipOptions } from './auth-ui';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.20.0';
+export const APP_VERSION = 'V1.21.0';
 
 /** 数字过河入口卡片插画：小兔子在水面石头上过河 */
 function riverCardSvg(): string {
@@ -34,6 +34,19 @@ function beachCardSvg(): string {
   </svg>`;
 }
 
+/** 丛林探险入口卡片插画：丛林、树洞与神秘遗迹 */
+function jungleCardSvg(): string {
+  return `<svg viewBox="0 0 120 80" role="img" aria-hidden="true">
+    <defs><linearGradient id="jgSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6a8"/><stop offset="1" stop-color="#eaf6d8"/></linearGradient></defs>
+    <rect x="0" y="0" width="120" height="80" rx="14" fill="url(#jgSky)"/>
+    <path d="M0 60 Q30 36 60 60 Q90 36 120 60 V80 H0 Z" fill="#3E8A3E" opacity=".85"/>
+    <path d="M14 58 Q16 26 40 26 Q64 26 66 58 Z" fill="#6E4A28" stroke="#4E3218" stroke-width="2"/>
+    <path d="M28 58 Q30 40 40 40 Q50 40 52 58 Z" fill="#2A1A0E"/>
+    <g fill="#2F9E5C"><path d="M78 30 Q82 12 90 30 Q98 12 102 30 Z"/><path d="M84 46 Q88 30 94 46 Q100 30 104 46 Z"/></g>
+    <g fill="#FFD23F"><circle cx="24" cy="66" r="2.5"/><circle cx="56" cy="68" r="2"/><circle cx="98" cy="66" r="2.5"/></g>
+  </svg>`;
+}
+
 export interface MainMenuHandlers {
   onStart: () => void;
   onLevelSelect: () => void;
@@ -56,6 +69,8 @@ export interface MainMenuHandlers {
   onAccount: () => void;
   /** 进入第二场景沙滩挖宝 */
   onBeach: () => void;
+  /** 进入第三场景丛林探险 */
+  onJungle: () => void;
 }
 
 export interface MainMenuOptions {
@@ -116,7 +131,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
       <div class="menu-hero">
         <div class="logo-badge">${starSvg(true)}<span>数学小游戏</span></div>
         <h1 class="game-logo">数字探险岛</h1>
-        <p class="game-subtitle">两个游戏，一起探险</p>
+        <p class="game-subtitle">三个游戏，一起探险</p>
         <p class="menu-desc">选一个开始吧！</p>
         <div class="menu-game-picker">
           <button class="game-card game-card-river" type="button" data-action="start" aria-label="数字过河">
@@ -128,6 +143,11 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
             <span class="game-card-art">${beachCardSvg()}</span>
             <span class="game-card-title">沙滩挖宝</span>
             <span class="game-card-desc">闯关挖宝，认识海洋小伙伴</span>
+          </button>
+          <button class="game-card game-card-jungle" type="button" data-action="jungle" aria-label="丛林探险">
+            <span class="game-card-art">${jungleCardSvg()}</span>
+            <span class="game-card-title">丛林探险</span>
+            <span class="game-card-desc">穿越丛林遗迹，结识动物朋友</span>
           </button>
         </div>
       </div>
@@ -159,6 +179,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
 
   section.querySelector('[data-action="start"]')?.addEventListener('click', handlers.onStart);
   section.querySelector('[data-action="beach"]')?.addEventListener('click', handlers.onBeach);
+  section.querySelector('[data-action="jungle"]')?.addEventListener('click', handlers.onJungle);
   section.querySelector('[data-action="level"]')?.addEventListener('click', handlers.onLevelSelect);
   section.querySelector('[data-action="practice"]')?.addEventListener('click', handlers.onPractice);
   section.querySelector('[data-action="report"]')?.addEventListener('click', handlers.onReport);

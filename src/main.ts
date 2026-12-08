@@ -2,6 +2,7 @@ import './styles/global.css';
 import './styles/game.css';
 import './styles/responsive.css';
 import './styles/beach.css';
+import './styles/jungle.css';
 import { GameManager } from './core/game-manager';
 import { initAnalytics, loadAnalyticsScript, trackPage } from './services/analytics';
 import type { CloudAdapter } from './services/cloud-sync';

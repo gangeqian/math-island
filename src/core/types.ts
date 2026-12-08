@@ -104,7 +104,11 @@ export type KnowledgePoint =
   | 'beachDivision'             // 整除入门
   | 'beachLogic'                // 规律与逻辑推理
   | 'beachMultiStep'            // 多步骤综合应用
-  | 'beachChainMix';            // 低龄模式：三个数加减混合（两步）
+  | 'beachChainMix'             // 低龄模式：三个数加减混合（两步）
+  // 丛林探险新增知识点：与前面共存，旧档迁移时自动补 0
+  | 'jungleCompare' | 'jungleSequence' | 'jungleWord' | 'jungleFill'
+  | 'jungleLogic' | 'jungleMultiStep' | 'jungleChainMix' | 'jungleMulConcept'
+  | 'jungleAverage' | 'jungleDivision';
 
 export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';
 
@@ -149,7 +153,7 @@ export interface Question {
   /** 题目蓝图标识，便于校验与去重 */
   blueprintId?: string;
   /** 题目所属场景，缺省为数字过河 */
-  scene?: 'river' | 'beach';
+  scene?: 'river' | 'beach' | 'jungle';
 }
 
 export interface RandomSource {
@@ -264,4 +268,6 @@ export interface LearningRecord {
   lastStudyDate: string;
   /** 沙滩挖宝进度：第二场景独立命名空间，旧存档缺字段时自动补默认值 */
   beachProgress?: import('../games/beach-treasure/types').BeachProgress;
+  /** 丛林探险进度：第三场景独立命名空间，旧存档缺字段时自动补默认值 */
+  jungleProgress?: import('../games/jungle-adventure/types').JungleProgress;
 }

@@ -31,6 +31,15 @@ import { commitDig, pendingTreasureRoll, reserveDig } from '../games/beach-treas
 import { renderBeachHub, renderBeachLevels } from '../ui/beach-hub';
 import { renderBeachMap, renderTreasureReveal } from '../ui/beach-map';
 import { renderBeachCollection } from '../ui/beach-collection';
+// —— 丛林探险 ——
+import { generateJungleQuestions } from '../games/jungle-adventure/questionGenerator';
+import { jungleLevel, regionOfLevel as jungleRegionOfLevel } from '../games/jungle-adventure/jungleLevels';
+import { ensureJungleProgress, regionUnlocked as jungleRegionUnlocked } from '../games/jungle-adventure/progress';
+import { commitJungleLevelCompletion } from '../games/jungle-adventure/rewardEngine';
+import type { JungleCompletionResult } from '../games/jungle-adventure/types';
+import { commitExploration, pendingExplorationResult, reserveExploration } from '../games/jungle-adventure/explorationEngine';
+import { renderJungleHub, renderJungleLevels } from '../ui/jungle-hub';
+import { renderJungleExplore, renderJungleReveal, renderJungleCollection, renderJungleJournal } from '../ui/jungle-explore';
 import { renderMainMenu, updateMenuCarrots, updateMenuCoins } from '../ui/main-menu';
 import { renderLevelSelect } from '../ui/level-select';
 import { QuestionPanel } from '../ui/question-panel';
@@ -150,6 +159,12 @@ export class GameManager {
   private selectedPit: string | null = null;
   private digging = false;
   private beachCompletion: BeachCompletionResult | null = null;
+  // —— 丛林探险状态 ——
+  private jungleLevelId: number | null = null;
+  private jungleRegion = 1;
+  private selectedSpot: string | null = null;
+  private exploring = false;
+  private jungleCompletion: JungleCompletionResult | null = null;
   private panel: QuestionPanel | null = null;
   private gameView: HTMLElement | null = null;
   private pauseOverlay: HTMLElement | null = null;
@@ -319,6 +334,7 @@ export class GameManager {
       onStart: () => this.showLevelSelect(),
       onLevelSelect: () => this.showLevelSelect(),
       onBeach: () => this.showBeachHub(),
+      onJungle: () => this.showJungleHub(),
       onPractice: () => this.showPracticeSelect(),
       onReport: () => this.showReport(),
       onToggleSound: () => this.toggleSound(),
@@ -493,6 +509,169 @@ export class GameManager {
         if (this.machine.state === 'BEACH_COLLECTION') this.showBeachHub();
       },
     }));
+  }
+
+  // ——————————————— 丛林探险 ———————————————
+
+  showJungleHub(): void {
+    if (!this.machine.transition('JUNGLE_HUB')) return;
+    trackPage('/jungle');
+    this.disposeScene();
+    const view = renderJungleHub(this.record, {
+      onLevels: (region) => this.showJungleLevels(region),
+      onExplore: (region) => this.handleJungleExplore(region),
+      onQuickExplore: () => this.handleJungleExplore(this.jungleRegion),
+      onCollection: () => this.showJungleCollection(),
+      onJournal: () => this.showJungleJournal(),
+      onHome: () => this.showMenu(),
+      onToggleLowAge: () => this.toggleJungleLowAge(),
+    });
+    this.render(view);
+  }
+
+  private toggleJungleLowAge(): void {
+    const progress = ensureJungleProgress(this.record);
+    progress.lowAgeMode = !progress.lowAgeMode;
+    this.persistRecord();
+    this.showJungleHub();
+  }
+
+  private handleJungleExplore(region: number): void {
+    const progress = ensureJungleProgress(this.record);
+    // 没有探险券时先做 5 题关卡；待恢复事务允许进地图展示奖励
+    if (progress.explorationTokens <= 0 && !progress.pendingExploration) {
+      this.showJungleLevels(region);
+      return;
+    }
+    this.showJungleExplore(region);
+  }
+
+  private showJungleLevels(region: number): void {
+    if (!this.machine.transition('JUNGLE_LEVELS')) return;
+    this.jungleRegion = region;
+    this.render(renderJungleLevels(this.record, region, {
+      onPick: (levelId) => this.startJungleLevel(levelId),
+      onBack: () => this.showJungleHub(),
+    }));
+  }
+
+  private startJungleLevel(levelId: number): void {
+    const config = jungleLevel(levelId);
+    if (!jungleRegionUnlocked(ensureJungleProgress(this.record), config.region)) return;
+    this.audio.play('click');
+    this.startSession(config.mappedDifficulty, levelId, 5, null, 'jungle', levelId);
+  }
+
+  private showJungleExplore(region: number): void {
+    if (!this.machine.transition('JUNGLE_EXPLORE')) return;
+    this.disposeScene();
+    this.jungleRegion = region;
+    this.selectedSpot = null;
+    this.exploring = false;
+    this.renderJungleExploreView();
+    if (ensureJungleProgress(this.record).pendingExploration) {
+      this.machine.schedule(() => this.revealPendingExploration(), this.reducedMotion ? 80 : 400);
+    }
+  }
+
+  private renderJungleExploreView(): void {
+    this.render(renderJungleExplore(this.record, this.jungleRegion, {
+      selectedSpot: this.selectedSpot,
+      exploring: this.exploring,
+    }, {
+      onRegion: (region) => {
+        if (!jungleRegionUnlocked(ensureJungleProgress(this.record), region)) return;
+        this.audio.play('click');
+        this.showJungleExplore(region);
+      },
+      onPick: (spot) => {
+        this.audio.play('click');
+        this.selectedSpot = spot;
+        this.exploring = false;
+        this.renderJungleExploreView();
+      },
+      onConfirm: () => this.confirmExploration(),
+      onCancel: () => {
+        this.selectedSpot = null;
+        this.renderJungleExploreView();
+      },
+      onHome: () => this.showMenu(),
+      onLevels: () => this.showJungleLevels(this.jungleRegion),
+      onCollection: () => this.showJungleCollection(),
+    }));
+  }
+
+  private confirmExploration(): void {
+    if (!this.selectedSpot) return;
+    const pending = reserveExploration(this.record, this.selectedSpot);
+    if (!pending) {
+      this.renderJungleExploreView();
+      return;
+    }
+    this.persistRecord();
+    this.updateCoins();
+    this.exploring = true;
+    this.audio.play('jump');
+    if (!this.machine.transition('EXPLORING')) return;
+    this.renderJungleExploreView();
+    this.machine.schedule(() => this.finishExplorationAnimation(), this.reducedMotion ? 220 : 950);
+  }
+
+  private finishExplorationAnimation(): void {
+    if (this.machine.state !== 'EXPLORING') return;
+    const result = commitExploration(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    this.bus.emit('carrotsChanged', this.record.totalCarrots);
+    if (!result) {
+      this.exploring = false;
+      this.showJungleExplore(this.jungleRegion);
+      return;
+    }
+    this.audio.play('chest');
+    if (!this.machine.transition('EXPLORE_REVEAL')) return;
+    this.exploring = false;
+    this.renderJungleExploreView();
+    const overlay = renderJungleReveal(result, {
+      onContinue: () => this.continueExploration(),
+      onHome: () => this.showMenu(),
+    });
+    this.root.appendChild(overlay);
+    if (result.unlockedRewards.length > 0) this.audio.play('win');
+  }
+
+  private revealPendingExploration(): void {
+    if (this.machine.state !== 'JUNGLE_EXPLORE') return;
+    if (!pendingExplorationResult(this.record)) return;
+    const result = commitExploration(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    if (!result || !this.machine.transition('EXPLORE_REVEAL')) return;
+    this.renderJungleExploreView();
+    this.root.appendChild(renderJungleReveal(result, {
+      onContinue: () => this.continueExploration(),
+      onHome: () => this.showMenu(),
+    }));
+  }
+
+  private continueExploration(): void {
+    this.root.querySelector('.jungle-reveal')?.remove();
+    this.selectedSpot = null;
+    this.showJungleExplore(this.jungleRegion);
+  }
+
+  private showJungleCollection(): void {
+    if (!this.machine.transition('JUNGLE_COLLECTION')) return;
+    this.render(renderJungleCollection(this.record, {
+      onBack: () => {
+        if (this.machine.state === 'JUNGLE_COLLECTION') this.showJungleHub();
+      },
+    }));
+  }
+
+  private showJungleJournal(): void {
+    if (!this.machine.transition('JUNGLE_JOURNAL')) return;
+    this.render(renderJungleJournal(this.record, () => this.showJungleHub()));
   }
 
   /** 保存存档到文件：下载 txt 并记录备份指纹 */
@@ -766,8 +945,10 @@ export class GameManager {
     trackEvent('game', 'start', `L${level}`, count);
     this.disposeScene();
     this.sceneId = scene;
-    this.beachLevelId = beachLevelId;
+    this.beachLevelId = scene === 'beach' ? beachLevelId : null;
+    this.jungleLevelId = scene === 'jungle' ? beachLevelId : null;
     this.beachCompletion = null;
+    this.jungleCompletion = null;
     this.selectedLevel = level;
     this.stage = stage;
     this.practicePoint = practicePoint;
@@ -775,11 +956,13 @@ export class GameManager {
     if (scene === 'river') this.record.currentDifficulty = level;
     this.persistRecord();
 
-    this.questions = scene === 'beach' && beachLevelId
-      ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode)
-      : practicePoint
-        ? generatePracticeQuestions(practicePoint, count)
-        : generateQuestions(level, { count });
+    this.questions = scene === 'jungle' && this.jungleLevelId
+      ? generateJungleQuestions(this.jungleLevelId, defaultRandom, ensureJungleProgress(this.record).lowAgeMode)
+      : scene === 'beach' && beachLevelId
+        ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode)
+        : practicePoint
+          ? generatePracticeQuestions(practicePoint, count)
+          : generateQuestions(level, { count });
     this.questionIndex = 0;
     this.attempts = [];
     this.wrongCountCurrent = 0;
@@ -806,9 +989,11 @@ export class GameManager {
   private buildGameView(): void {
     const view = document.createElement('section');
     view.className = 'page page-game';
-    const label = this.sceneId === 'beach'
-      ? `沙滩挖宝 · 第 ${this.beachLevelId} 关`
-      : this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
+    const label = this.sceneId === 'jungle'
+      ? `丛林探险 · 第 ${this.jungleLevelId} 关`
+      : this.sceneId === 'beach'
+        ? `沙滩挖宝 · 第 ${this.beachLevelId} 关`
+        : this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
     view.innerHTML = `
       <header class="game-header safe-top">
         <button class="back-btn" type="button" data-action="home">← 主页</button>
@@ -1169,21 +1354,36 @@ export class GameManager {
       this.wrongAnswered,
     );
     const chestsBefore = treasureChestCount(this.record.totalCarrots);
-    if (this.sceneId === 'beach' && this.beachLevelId !== null) {
-      const firstTryCorrect = this.attempts.filter((attempt) => attempt.firstTryCorrect).length;
-      const carrotCount = calculateCarrotReward(
-        this.selectedLevel,
+    const sceneFirstTry = this.attempts.filter((attempt) => attempt.firstTryCorrect).length;
+    const sceneCarrots = calculateCarrotReward(
+      this.selectedLevel,
+      this.sessionActiveAnswerMs,
+      this.questions.length,
+      defaultRandom,
+      0, // 沙滩/丛林不因答错扣金币或胡萝卜
+    ).count;
+    if (this.sceneId === 'jungle' && this.jungleLevelId !== null) {
+      this.jungleCompletion = commitJungleLevelCompletion(
+        this.record,
+        this.jungleLevelId,
+        this.challengeId,
+        sceneFirstTry,
+        sceneCarrots,
         this.sessionActiveAnswerMs,
-        this.questions.length,
-        defaultRandom,
-        0, // 沙滩不因答错扣金币或胡萝卜
-      ).count;
+        this.sessionSubmissionCount,
+      );
+      summary.stars = this.jungleCompletion.stars;
+      summary.coinsEarned = this.jungleCompletion.applied ? this.jungleCompletion.coins : 0;
+      summary.firstCompletion = this.jungleCompletion.applied;
+      summary.coinPenalty = 0;
+      summary.carrots.wrongPenalty = 0;
+    } else if (this.sceneId === 'beach' && this.beachLevelId !== null) {
       this.beachCompletion = commitBeachLevelCompletion(
         this.record,
         this.beachLevelId,
         this.challengeId,
-        firstTryCorrect,
-        carrotCount,
+        sceneFirstTry,
+        sceneCarrots,
         this.sessionActiveAnswerMs,
         this.sessionSubmissionCount,
       );
@@ -1226,6 +1426,51 @@ export class GameManager {
     this.lastDurationMs = durationMs;
     const canNext = this.practicePoint !== null || (this.stage > 0 && this.stage < LEVELS_PER_DIFFICULTY);
     const wrongCount = this.levelWrongTotal;
+
+    if (this.sceneId === 'jungle' && this.jungleLevelId !== null) {
+      const levelId = this.jungleLevelId;
+      const region = jungleRegionOfLevel(levelId);
+      const nextLevel = levelId < 50 ? levelId + 1 : null;
+      this.render(renderResultPanel(
+        this.selectedLevel,
+        this.stage,
+        summary,
+        this.attempts.length,
+        wrongCount,
+        durationMs,
+        nextLevel !== null,
+        {
+          onNext: () => {
+            this.audio.play('click');
+            if (nextLevel !== null) this.startJungleLevel(nextLevel);
+            else this.showJungleHub();
+          },
+          onRetry: () => {
+            this.audio.play('click');
+            this.startJungleLevel(levelId);
+          },
+          onHome: () => this.showMenu(),
+          onOpenChest: () => this.openChest('result'),
+          onBeachDig: () => this.handleJungleExplore(region),
+        },
+        undefined,
+        this.record.totalCarrots,
+        this.newChestsThisLevel,
+        pendingChestCount(this.record.totalCarrots),
+        this.record.outfit,
+        this.newAnimalThisLevel,
+        this.record.correctStreak,
+        streakThresholdFor(this.selectedLevel),
+        this.timeoutCount,
+        this.coinsLostToTimeout,
+        summary.wrongAnswered,
+        0,
+        0,
+        true,
+        '🌴 去丛林探险',
+      ));
+      return;
+    }
 
     if (this.sceneId === 'beach' && this.beachLevelId !== null) {
       const levelId = this.beachLevelId;

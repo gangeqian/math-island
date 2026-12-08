@@ -249,6 +249,16 @@ export function getKnowledgeLabel(point: KnowledgePoint): string {
     beachLogic: '逻辑推理',
     beachMultiStep: '多步综合',
     beachChainMix: '三数加减混合',
+    jungleCompare: '丛林数字比大小',
+    jungleSequence: '丛林数字规律',
+    jungleWord: '丛林情境应用题',
+    jungleFill: '丛林算式填空',
+    jungleLogic: '丛林逻辑推理',
+    jungleMultiStep: '丛林多步综合',
+    jungleChainMix: '丛林三数加减混合',
+    jungleMulConcept: '丛林乘法概念',
+    jungleAverage: '丛林平均分',
+    jungleDivision: '丛林除法入门',
   };
   return labels[point];
 }

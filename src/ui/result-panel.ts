@@ -42,6 +42,7 @@ export function renderResultPanel(
   coinPenalty = 0,
   carrotPenalty = 0,
   beachMode = false,
+  sceneActionLabel = '🏖️ 去沙滩挖宝',
 ): HTMLElement {
   const section = document.createElement('section');
   const worn = Object.values(outfit).filter(Boolean);
@@ -112,7 +113,7 @@ export function renderResultPanel(
       </div>
       <p class="result-encourage">真棒！休息一下，再玩一局也很好。</p>
       <div class="result-actions">
-        ${beachMode ? '<button class="btn btn-fruit" type="button" data-action="beach-dig">🏖️ 去沙滩挖宝</button>' : `<button class="btn btn-primary" type="button" data-action="next">${nextLabel ?? (canNext ? '下一关' : '返回关卡')}</button>`}
+        ${beachMode ? `<button class="btn btn-fruit" type="button" data-action="beach-dig">${sceneActionLabel}</button>` : `<button class="btn btn-primary" type="button" data-action="next">${nextLabel ?? (canNext ? '下一关' : '返回关卡')}</button>`}
         <button class="btn btn-secondary" type="button" data-action="retry">再玩一次</button>
         <button class="btn btn-ghost" type="button" data-action="home">返回主页</button>
       </div>

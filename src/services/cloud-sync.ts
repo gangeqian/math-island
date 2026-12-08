@@ -136,7 +136,10 @@ export function isFreshRecord(record: LearningRecord | null): boolean {
     record.totalCoins === 0 &&
     record.totalCarrots === 0 &&
     (record.beachProgress?.completedLevels.length ?? 0) === 0 &&
-    (record.beachProgress?.digTokens ?? 0) === 0;
+    (record.beachProgress?.digTokens ?? 0) === 0 &&
+    (record.jungleProgress?.completedLevels.length ?? 0) === 0 &&
+    (record.jungleProgress?.explorationTokens ?? 0) === 0 &&
+    (record.jungleProgress?.totalExplorations ?? 0) === 0;
 }
 
 export type MergeDecision = 'upload' | 'download' | 'ask';

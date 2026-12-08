@@ -1,0 +1,208 @@
+/* 丛林探险：场景、区域地图、探索地点、图鉴、日记与响应式 */
+
+/* —— 答题场景 —— */
+.jungle-scene { position: relative; overflow: hidden; }
+.jungle-scene > svg.jungle-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.jungle-title-badge {
+  position: absolute; left: 3%; top: 4%; z-index: 6;
+  background: rgba(255,255,255,.9); border: 2px solid #6FC649; border-radius: 999px;
+  padding: 4px 14px; font-weight: 800; color: #2E6B2E; font-size: .95rem;
+}
+.jungle-flag {
+  position: absolute; right: 13%; bottom: 34%; z-index: 4; font-size: .85rem;
+  color: #2E6B2E; background: rgba(255,255,255,.82); border-radius: 12px; padding: 3px 9px;
+}
+.jungle-rabbit { position: absolute; left: 12%; bottom: 12%; width: 13%; z-index: 5; animation: jungleBreathe 2.6s ease-in-out infinite; }
+.jungle-chest { position: absolute; left: 82%; bottom: 12%; width: 11%; z-index: 5; font-size: 2.4rem; }
+.jungle-chest.is-open { animation: jungleChestPop .6s ease-out both; }
+.jungle-animals { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.jungle-scene .scene-animal { position: absolute; bottom: 18%; width: 7%; animation: jungleMascot 2.6s ease-in-out infinite; }
+.jungle-particle { position: absolute; width: 28px; z-index: 9; pointer-events: none; animation: jungleParticle 1.2s ease-out both; }
+
+@keyframes jungleBreathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes jungleMascot { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes jungleChestPop { 0% { transform: scale(1); } 50% { transform: scale(1.18) rotate(-6deg); } 100% { transform: scale(1); } }
+@keyframes jungleParticle {
+  from { transform: translate(0,0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; }
+}
+
+/* —— 主页第三入口卡片 —— */
+.game-card-jungle::after { border-color: #6FC649; }
+
+/* —— 通用页头 / 机会牌 —— */
+.page-jungle-hub, .page-jungle-explore, .page-jungle-collection, .page-jungle-journal {
+  max-width: 960px; margin: 0 auto; padding: 16px 16px 40px;
+}
+.jungle-hub-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.jungle-hub-head h1 { margin: 0; font-size: 1.5rem; color: #2E6B2E; flex: 1; }
+.jungle-token-chip {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: #FFF6D8; border: 2px solid #E7B95F; border-radius: 999px;
+  padding: 7px 16px; font-weight: 800; color: #8A5A22; font-size: 1rem;
+  min-height: 44px;
+}
+.jungle-token-chip svg { width: 24px; height: 24px; }
+.jungle-hub-banner {
+  position: relative; border-radius: 18px; overflow: hidden; margin-bottom: 10px;
+  border: 3px solid #6FC649; height: 130px;
+}
+.jungle-hub-banner > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.jungle-hub-banner-text {
+  position: absolute; left: 0; right: 0; bottom: 8px; text-align: center;
+  font-weight: 800; color: #1E5A2E; font-size: 1.05rem; text-shadow: 0 1px 0 #fff;
+}
+.jungle-hub-intro { color: #4E6B3E; margin: 8px 0; }
+.jungle-mode-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #EFF7E6; border: 2px solid #BFE0A4; border-radius: 14px; padding: 8px 12px; margin-bottom: 10px;
+}
+.jungle-mode-label { font-weight: 700; color: #3E6B2E; }
+.jungle-stats-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; font-weight: 700; color: #3E6B2E; }
+
+/* —— 区域卡片 —— */
+.jungle-region-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; }
+.jungle-region-card {
+  background: #fff; border: 3px solid var(--jg-leaf, #6FC649); border-radius: 18px;
+  padding: 12px; box-shadow: 0 6px 0 rgba(60,110,50,.16), 0 10px 24px rgba(60,90,40,.12);
+}
+.jungle-region-card.is-locked { opacity: .55; }
+.jungle-region-card h2 { margin: 8px 0 4px; color: #2E6B2E; font-size: 1.15rem; }
+.jungle-region-card p { margin: 2px 0; color: #58704E; font-size: .9rem; }
+.jungle-region-thumb { height: 74px; border-radius: 12px; overflow: hidden; border: 2px solid var(--jg-ground, #7cc36b); }
+.jungle-region-thumb svg { width: 100%; height: 100%; }
+.jungle-region-progress { height: 10px; background: #EAF1E2; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.jungle-region-progress span { display: block; height: 100%; background: linear-gradient(90deg, #8FD95E, #3E9E3A); }
+.jungle-region-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.jungle-hub-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+
+/* —— 关卡网格 —— */
+.jungle-level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 12px; }
+.jungle-level-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
+  background: #fff; border: 3px solid #BFE0A4; border-radius: 14px; padding: 8px 4px;
+  font-weight: 800; color: #3E6B2E; min-height: 88px;
+}
+.jungle-level-btn.is-done { border-color: #6FC649; background: #F1FAE8; }
+.jungle-level-btn small { color: #C98A2E; font-size: .8rem; }
+.jungle-level-art { width: 36px; height: 36px; }
+.jungle-level-art svg { width: 100%; height: 100%; }
+
+/* —— 探索地图 —— */
+.jungle-region-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.jungle-region-tab {
+  cursor: pointer; border: 2px solid #BFE0A4; background: #F6FBF0; color: #3E6B2E;
+  border-radius: 999px; padding: 8px 14px; font-weight: 700; min-height: 40px;
+}
+.jungle-region-tab.is-active { background: #6FC649; color: #fff; border-color: #3E9E3A; }
+.jungle-region-tab:disabled { opacity: .45; cursor: not-allowed; }
+.jungle-explore-tip { color: #58704E; margin: 6px 0 12px; }
+.jungle-spot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.jungle-spot {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+  background: linear-gradient(160deg, #fff, #F1FAE8); border: 3px solid #BFE0A4; border-radius: 16px;
+  padding: 10px 8px; min-height: 138px; transition: transform .16s ease;
+}
+.jungle-spot:active { transform: translateY(3px); }
+.jungle-spot.is-selected { border-color: #F2A93B; background: #FFF7E4; }
+.jungle-spot.is-visited { border-color: #6FC649; }
+.jungle-spot:disabled { opacity: .6; cursor: not-allowed; }
+.jungle-spot-art { width: 72px; height: 72px; }
+.jungle-spot-art svg { width: 100%; height: 100%; }
+.jungle-spot-name { font-weight: 800; color: #2E6B2E; }
+.jungle-spot-count { font-size: .8rem; color: #8A9A78; }
+.jungle-explore-hint {
+  margin: 14px 0; text-align: center; font-weight: 700; color: #A8622E;
+  background: #FFF3DC; border: 2px dashed #E7B95F; border-radius: 12px; padding: 10px;
+}
+.jungle-explore-confirm {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px;
+  background: #FFF9EC; border: 3px solid #F2A93B; border-radius: 18px; padding: 14px;
+}
+.jungle-confirm-art { width: 80px; height: 80px; flex: none; }
+.jungle-confirm-art svg { width: 100%; height: 100%; }
+.jungle-confirm-text { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.jungle-confirm-text strong { color: #8A5A22; font-size: 1.1rem; }
+.jungle-confirm-text span { color: #7A6A50; font-size: .9rem; }
+.jungle-confirm-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* —— 探险结果弹层 —— */
+.jungle-reveal {
+  position: fixed; inset: 0; background: rgba(30,50,20,.6); z-index: 50;
+  display: grid; place-items: center; padding: 18px;
+}
+.jungle-reveal-card {
+  width: min(360px, 94vw); max-height: 92vh; overflow-y: auto; text-align: center;
+  background: #F7FCEF; border: 5px solid #6FC649; border-radius: 26px; padding: 16px 18px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.28); animation: jungleRevealIn .42s ease-out both;
+}
+.jungle-reveal-card h2 { margin: 4px 0; color: #2E6B2E; font-size: 1.3rem; }
+.jungle-reveal-art svg, .jungle-reveal-animal svg { width: 92px; height: 92px; animation: jungleTreasureRise .7s ease-out both; }
+.jungle-reveal-coin svg { width: 84px; height: 84px; animation: jungleTreasureRise .7s ease-out both; }
+.jungle-reveal-rarity { font-weight: 900; color: #3E6B2E; margin: 4px 0; }
+.jungle-reveal-rarity[data-rarity="rare"] { color: #3E8FC4; }
+.jungle-reveal-rarity[data-rarity="epic"] { color: #8B5AC4; }
+.jungle-reveal-rarity[data-rarity="legendary"] { color: #D48806; }
+.jungle-reveal-coins { color: #B57A1E; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+.jungle-reveal-coins svg { width: 22px; height: 22px; }
+.jungle-reveal-pity { color: #D48806; font-weight: 800; margin-top: 4px; }
+.jungle-reveal-card p { color: #5E704E; font-size: .92rem; margin: 8px 0; }
+.jungle-reveal-actions {
+  position: sticky; bottom: -18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 10px; background: #F7FCEF;
+}
+.jungle-reveal-actions .btn { min-height: 44px; }
+@keyframes jungleRevealIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes jungleTreasureRise { from { transform: translateY(30px) scale(.5); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+
+/* —— 图鉴 —— */
+.jungle-collection-title { color: #2E6B2E; margin: 18px 0 8px; font-size: 1.15rem; }
+.jungle-collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.jungle-collection-item {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  background: #fff; border: 2px solid #BFE0A4; border-radius: 14px; padding: 8px 4px;
+  font-weight: 700; color: #3E6B2E; font-size: .85rem;
+}
+.jungle-collection-item.is-locked { filter: grayscale(1); opacity: .45; }
+.jungle-collection-art { width: 62px; height: 62px; }
+.jungle-collection-art svg { width: 100%; height: 100%; }
+.jungle-collection-item small { color: #9A8A70; font-size: .72rem; }
+
+/* —— 探险日记 —— */
+.jungle-journal-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0; }
+.jungle-journal-stats > div {
+  background: #F1FAE8; border: 2px solid #BFE0A4; border-radius: 14px; padding: 10px; text-align: center; color: #3E6B2E;
+}
+.jungle-journal-stats strong { display: block; font-size: 1.25rem; color: #2E6B2E; }
+.jungle-journal-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+.jungle-badge {
+  background: #F6FBF0; border: 2px solid #BFE0A4; border-radius: 999px; padding: 6px 12px;
+  color: #7A8A6E; font-size: .88rem; font-weight: 700;
+}
+.jungle-badge.is-owned { background: #FFF3D8; border-color: #E7B95F; color: #8A5A22; }
+.jungle-journal-ultimate {
+  display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  background: #F6FBF0; border: 2px dashed #BFE0A4; border-radius: 14px; padding: 12px; color: #5E704E;
+}
+.jungle-journal-ultimate strong { color: #3E6B2E; }
+.jungle-journal-ultimate.is-done { background: #FFF6D8; border-color: #F2A93B; }
+.jungle-journal-titles { color: #8A5A22; font-weight: 800; }
+.jungle-journal-log { background: #fff; border: 2px solid #BFE0A4; border-radius: 14px; padding: 8px 12px; }
+.jungle-log-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #E4EFD8; color: #58704E; }
+.jungle-log-row:last-child { border-bottom: none; }
+
+/* —— 移动端适配 —— */
+@media (max-width: 600px) {
+  .jungle-hub-head h1 { font-size: 1.25rem; }
+  .jungle-region-list, .jungle-spot-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .jungle-explore-confirm { flex-direction: column; align-items: stretch; }
+  .jungle-confirm-art { align-self: center; }
+  .jungle-reveal-card { width: min(340px, 94vw); padding: 14px; }
+  .jungle-level-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jungle-rabbit, .jungle-scene .scene-animal, .jungle-reveal-card,
+  .jungle-reveal-art svg, .jungle-reveal-animal svg, .jungle-reveal-coin svg { animation: none !important; }
+}
