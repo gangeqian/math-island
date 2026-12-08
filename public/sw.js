@@ -12,6 +12,12 @@ const CORE_ASSETS = [
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './jungle/region1-forest.webp',
+  './jungle/region2-waterfall.webp',
+  './jungle/region3-swamp.webp',
+  './jungle/region4-ruins.webp',
+  './jungle/region5-temple.webp',
+  './jungle/explorer-girl.webp',
   ...HASHED_ASSETS,
 ];
 

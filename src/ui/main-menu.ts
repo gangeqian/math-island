@@ -145,7 +145,10 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
             <span class="game-card-desc">闯关挖宝，认识海洋小伙伴</span>
           </button>
           <button class="game-card game-card-jungle" type="button" data-action="jungle" aria-label="丛林探险">
-            <span class="game-card-art">${jungleCardSvg()}</span>
+            <span class="game-card-art jungle-card-art">
+              <span class="jungle-card-fallback">${jungleCardSvg()}</span>
+              <img src="./jungle/region1-forest.webp" alt="丛林探险" onerror="this.style.display='none'">
+            </span>
             <span class="game-card-title">丛林探险</span>
             <span class="game-card-desc">穿越丛林遗迹，结识动物朋友</span>
           </button>

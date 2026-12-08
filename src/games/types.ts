@@ -14,6 +14,8 @@ export interface SceneOptions {
   style: RabbitStyle;
   tint: FruitId | null;
   cheeringAnimals: AnimalId[];
+  /** 丛林答题场景所属区域（1~5），决定背景插画 */
+  jungleRegion?: number;
 }
 
 

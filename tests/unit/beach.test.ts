@@ -302,4 +302,23 @@ describe('沙滩挖宝 - 低龄模式出题', () => {
     }
     expect(mulDivCount).toBeGreaterThan(20);
   });
+
+  it('低龄模式每一关加减法都大致各半', () => {
+    for (let id = 1; id <= 30; id += 1) {
+      const questions = generateBeachQuestions(id, new SeededRandom(id * 7717), true);
+      let add = 0;
+      let sub = 0;
+      for (const q of questions) {
+        const ops = q.expression.match(/[+\-]/g) ?? [];
+        if (ops.length === 1) {
+          if (ops[0] === '+') add += 1;
+          else sub += 1;
+        }
+      }
+      const total = add + sub;
+      if (total === 0) continue;
+      expect(sub / total, `第 ${id} 关减法占比过低`).toBeGreaterThanOrEqual(0.3);
+      expect(sub / total, `第 ${id} 关减法占比过高`).toBeLessThanOrEqual(0.7);
+    }
+  });
 });

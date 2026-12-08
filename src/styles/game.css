@@ -1518,6 +1518,46 @@
   height: 34px;
 }
 
+/* 结算页：星星+金币下方的「开始探险」主按钮 */
+.btn-explore-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: min(320px, 92%);
+  margin: 0 auto clamp(10px, 1.6vh, 18px);
+  padding: 12px 18px;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff;
+  background: linear-gradient(135deg, #57c04a, #2f9e5c);
+  border: 3px solid #2f7a3c;
+  border-radius: 18px;
+  box-shadow: 0 8px 0 #216a32, 0 12px 24px rgba(0,0,0,.2);
+  cursor: pointer;
+  animation: exploreHeroPulse 1.8s ease-in-out infinite;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn-explore-hero small {
+  font-size: .5em;
+  font-weight: 700;
+  letter-spacing: 0;
+  opacity: .92;
+}
+.explore-hero-spark { display: inline-block; width: 1em; height: 1em; vertical-align: -0.12em; animation: exploreHeroSpark 1.4s ease-in-out infinite; }
+.explore-hero-spark svg { width: 100%; height: 100%; }
+.explore-hero-spark-right { animation-delay: .7s; }
+.btn-explore-hero:active { transform: translateY(4px); box-shadow: 0 4px 0 #216a32, 0 6px 12px rgba(0,0,0,.2); }
+@keyframes exploreHeroPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes exploreHeroSpark {
+  0%, 100% { transform: scale(1) rotate(0); opacity: .8; }
+  50% { transform: scale(1.4) rotate(18deg); opacity: 1; }
+}
+
 .first-badge {
   background: #e6f9ec;
   color: #2f9a60;

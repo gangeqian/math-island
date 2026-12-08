@@ -962,7 +962,7 @@ export class GameManager {
         ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode)
         : practicePoint
           ? generatePracticeQuestions(practicePoint, count)
-          : generateQuestions(level, { count });
+          : generateQuestions(level, { count, alternateAddSub: true });
     this.questionIndex = 0;
     this.attempts = [];
     this.wrongCountCurrent = 0;
@@ -1029,6 +1029,9 @@ export class GameManager {
       style: this.record.rabbitStyle,
       tint: this.record.rabbitTint,
       cheeringAnimals: visibleCheeringAnimals(this.record),
+      jungleRegion: this.sceneId === 'jungle' && this.jungleLevelId
+        ? jungleRegionOfLevel(this.jungleLevelId)
+        : undefined,
     });
 
     view.querySelector('[data-action="home"]')?.addEventListener('click', () => this.showMenu());

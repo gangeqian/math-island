@@ -1,4 +1,4 @@
-import type { KnowledgePoint, Question, QuestionHint, RandomSource } from '../../core/types';
+import type { KnowledgePoint, Operator, Question, QuestionHint, RandomSource } from '../../core/types';
 import { generateOptions } from '../../math/answer-generator';
 import { createQuestion } from '../../math/question-generator';
 import { defaultRandom, pickOne, randomInt } from '../../math/random';
@@ -28,11 +28,14 @@ function makeQuestion(
 ): Question {
   const level = jungleLevel(levelId);
   const maxValue = Math.max(blueprint.max ?? 0, answer + 5, 10);
+  // 从表达式推断真实运算符（题干/选项展示用），避免减法题被错误标成加法
+  const firstOp = expression.match(/\d+\s*([+\-×÷])/);
+  const operator = (firstOp?.[1] as Operator | undefined) ?? '+';
   return {
     id: `jungle-${levelId}-${index + 1}`,
     operandA,
     operandB,
-    operator: '+',
+    operator,
     expression,
     answer,
     options: generateOptions(answer, rng, maxValue),
@@ -73,7 +76,16 @@ function compareQuestion(levelId: number, index: number, bp: JungleBlueprint, rn
 
 function sequenceQuestion(levelId: number, index: number, bp: JungleBlueprint, rng: RandomSource): Question {
   const max = bp.max ?? 20;
+  const descending = bp.op === '-';
   const step = randomInt(rng, 1, Math.min(5, Math.max(1, Math.floor(max / 4))));
+  if (descending) {
+    // 递减规律：从一个足够大的数开始，保证每项及答案都是正整数
+    const first = randomInt(rng, step * 4 + 1, Math.max(step * 4 + 1, max));
+    const values = [first, first - step, first - step * 2, first - step * 3];
+    const answer = values[3] - step;
+    return makeQuestion(levelId, index, bp, `找规律：${values.join('、')}、（ ）`, `${values[3]} - ${step}`, answer,
+      [`每次少 ${step}`, `${values[3]} 再减 ${step} 就是 ${answer}`], values[3], step, rng);
+  }
   const first = randomInt(rng, 1, Math.max(1, max - step * 3));
   const values = [first, first + step, first + step * 2, first + step * 3];
   const answer = values[3] + step;
@@ -184,7 +196,15 @@ function divisionQuestion(levelId: number, index: number, bp: JungleBlueprint, r
 
 function logicQuestion(levelId: number, index: number, bp: JungleBlueprint, rng: RandomSource): Question {
   const max = bp.max ?? 100;
+  const descending = bp.op === '-';
   const step = randomInt(rng, 2, Math.min(9, Math.max(2, Math.floor(max / 6))));
+  if (descending) {
+    const first = randomInt(rng, step * 4 + 1, Math.max(step * 4 + 1, max));
+    const values = [first, first - step, first - step * 2];
+    const answer = values[2] - step;
+    return makeQuestion(levelId, index, bp, `规律推理：${values.join('、')}、（ ）`,
+      `${values[2]} - ${step}`, answer, [`相邻两个数相差 ${step}`, `所以括号里是 ${answer}`], values[2], step, rng);
+  }
   const first = randomInt(rng, 1, Math.max(1, max - step * 3));
   const values = [first, first + step, first + step * 2];
   const answer = values[2] + step;
@@ -261,16 +281,27 @@ function lowAgeCalcQuestion(levelId: number, index: number, bp: JungleBlueprint,
   return makeQuestion(levelId, index, degraded, `${expression} = ?`, expression, answer, steps, a, b, rng);
 }
 
-/** 低龄模式蓝图降级：乘除关用三数加减混合维持难度，其余算式型用两数加减直连 */
-function degradeBlueprint(bp: JungleBlueprint, highLevel: boolean): JungleBlueprint {
+/** 低龄模式蓝图降级：乘除/算术关改为两数加减直连，按题号强制交替，保证每关加减一比一 */
+function degradeBlueprint(bp: JungleBlueprint, highLevel: boolean, index: number): JungleBlueprint {
   const isMulDivOp = bp.op === '×' || bp.op === '÷';
   const isArithmetic = bp.type === 'calc' || bp.type === 'word' || bp.type === 'fill' ||
     bp.type === 'mulConcept' || bp.type === 'average' || bp.type === 'division' || bp.type === 'multiStep';
-  if (!isArithmetic && !isMulDivOp) return bp;
+  const isPattern = bp.type === 'sequence' || bp.type === 'logic';
+  if (!isArithmetic && !isMulDivOp && !isPattern) return bp;
+  // 低龄模式按题号交替：偶数位减、奇数位加。彻底忽略原始加减号，
+  // 因为关卡蓝图里若干关原本清一色是加法，保留原始符号会导致整关全是加法。
+  const altOp: '+' | '-' = index % 2 === 0 ? '-' : '+';
   if (highLevel) {
-    return { ...bp, type: 'chainMix', knowledgePoint: 'jungleChainMix', op: undefined, max: Math.max(100, bp.max ?? 100) };
+    if (isArithmetic || isMulDivOp) {
+      return { ...bp, type: 'chainMix', knowledgePoint: 'jungleChainMix', op: undefined, max: Math.max(100, bp.max ?? 100) };
+    }
+    return bp;
   }
-  return { ...bp, type: 'lowAgeCalc', op: bp.op === '÷' ? '-' : '+', max: bp.max ?? 20 };
+  if (isArithmetic || isMulDivOp) {
+    return { ...bp, type: 'lowAgeCalc', op: altOp, max: bp.max ?? 20 };
+  }
+  // 规律题用 op 传递递增/递减方向，同样参与交替，避免固定贡献加号
+  return { ...bp, op: altOp };
 }
 
 function generateOne(levelId: number, index: number, bp: JungleBlueprint, rng: RandomSource): Question | null {
@@ -299,7 +330,7 @@ export function generateJungleQuestions(
 ): Question[] {
   const config = jungleLevel(levelId);
   const highLevel = levelId >= 31;
-  const blueprints = config.blueprints.map((bp) => lowAgeMode ? degradeBlueprint(bp, highLevel) : bp);
+  const blueprints = config.blueprints.map((bp, index) => lowAgeMode ? degradeBlueprint(bp, highLevel, index) : bp);
   const result: Question[] = [];
   const used = new Set<string>();
   blueprints.forEach((blueprint, index) => {

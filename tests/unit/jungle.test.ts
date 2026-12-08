@@ -59,6 +59,45 @@ describe('丛林探险 - 50 关配置与出题', () => {
     }
   });
 
+  it('低龄模式每一关加减法都大致各半，不再明显偏加法', () => {
+    // 逐关检查：每关两数运算题里，减法占比需落在 30%~70%，避免某些关清一色加法
+    for (let levelId = 1; levelId <= 30; levelId += 1) {
+      const questions = generateJungleQuestions(levelId, new SeededRandom(levelId * 7717), true);
+      let add = 0;
+      let sub = 0;
+      for (const q of questions) {
+        const ops = q.expression.match(/[+\-]/g) ?? [];
+        // 只统计两数运算题（单运算符），三数混合不计入
+        if (ops.length === 1) {
+          if (ops[0] === '+') add += 1;
+          else sub += 1;
+        }
+      }
+      const total = add + sub;
+      if (total === 0) continue;
+      expect(sub / total, `第 ${levelId} 关减法占比过低`).toBeGreaterThanOrEqual(0.3);
+      expect(sub / total, `第 ${levelId} 关减法占比过高`).toBeLessThanOrEqual(0.7);
+    }
+    // 整体也保持均衡
+    let add = 0;
+    let sub = 0;
+    for (let levelId = 1; levelId <= 30; levelId += 1) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const questions = generateJungleQuestions(levelId, new SeededRandom(levelId * 7717 + seed), true);
+        for (const q of questions) {
+          const ops = q.expression.match(/[+\-]/g) ?? [];
+          if (ops.length === 1) {
+            if (ops[0] === '+') add += 1;
+            else sub += 1;
+          }
+        }
+      }
+    }
+    const total = add + sub;
+    expect(sub / total).toBeGreaterThan(0.4);
+    expect(sub / total).toBeLessThan(0.6);
+  });
+
   it('高关卡低龄模式含三个数加减混合', () => {
     let found = false;
     for (let levelId = 31; levelId <= 50 && !found; levelId += 1) {

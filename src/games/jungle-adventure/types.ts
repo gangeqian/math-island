@@ -78,10 +78,12 @@ export interface JungleRegionDef {
   rewardId: string;
   rewardLabel: string;
   medal: string;
-  /** 区域地图配色 */
+  /** 区域地图配色（SVG 兜底背景） */
   sky: string;
   leaf: string;
   ground: string;
+  /** 区域场景插画（探险小女孩主题，WebP） */
+  image: string;
 }
 
 export interface JungleRecord {

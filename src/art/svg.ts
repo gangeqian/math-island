@@ -132,17 +132,25 @@ function handbagLayer(color: AccessoryColor): string {
   </g>`;
 }
 
-/** 长辫：从头顶高高立起的分节辫子，顶端系蝴蝶结 */
+/** 双麻花辫：从头部两侧自然垂到肩头，末端系蝴蝶结（不再竖在头顶） */
 function braidLayer(color: AccessoryColor): string {
-  return `<g class="acc acc-braid">
-    <path d="M62 42 Q70 34 78 42" fill="none" stroke="${color.dark}" stroke-width="3" stroke-linecap="round"/>
-    <ellipse cx="70" cy="31" rx="8.5" ry="9.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-    <ellipse cx="70" cy="18" rx="7.2" ry="8.2" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-    <ellipse cx="70" cy="7" rx="5.6" ry="6.4" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-    <path d="M64 31 Q70 35 76 31 M65 18 Q70 22 75 18 M67 7 Q70 10 73 7" fill="none" stroke="${color.dark}" stroke-width="1.4" opacity="0.6"/>
-    <path d="M70 4 L61 -1 L61 9 Z M70 4 L79 -1 L79 9 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4" stroke-linejoin="round"/>
-    <circle cx="70" cy="4" r="2.8" fill="${color.main}" stroke="${color.dark}" stroke-width="1.2"/>
-  </g>`;
+  const side = (rootX: number, dir: number): string => {
+    const a = rootX + dir * 3; // 上节
+    const b = rootX + dir * 6; // 中节
+    const c = rootX + dir * 8; // 末节
+    return `
+      <path d="M${rootX} 58 Q${a} 84 ${c} 106" fill="none" stroke="${color.dark}" stroke-width="2" stroke-linecap="round"/>
+      <ellipse cx="${a}" cy="70" rx="7.6" ry="9" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <ellipse cx="${b}" cy="84" rx="6.8" ry="8" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <ellipse cx="${c}" cy="97" rx="6" ry="7.2" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
+      <path d="M${a - 4} 66 Q${a} 71 ${a + 4} 66 M${a - 4} 75 Q${a} 71 ${a + 4} 75" fill="none" stroke="${color.dark}" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+      <path d="M${b - 4} 80 Q${b} 85 ${b + 4} 80 M${b - 4} 89 Q${b} 85 ${b + 4} 89" fill="none" stroke="${color.dark}" stroke-width="1.3" opacity="0.55" stroke-linecap="round"/>
+      <path d="M${c - 3.5} 93 Q${c} 98 ${c + 3.5} 93 M${c - 3.5} 102 Q${c} 98 ${c + 3.5} 102" fill="none" stroke="${color.dark}" stroke-width="1.2" opacity="0.55" stroke-linecap="round"/>
+      <circle cx="${c}" cy="107" r="3.2" fill="${color.light}" stroke="${color.dark}" stroke-width="1.3"/>
+      <path d="M${c} 107 L${c - 9} 102 L${c - 9} 113 Z M${c} 107 L${c + 9} 102 L${c + 9} 113 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4" stroke-linejoin="round"/>
+      <circle cx="${c}" cy="107" r="2.6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.1"/>`;
+  };
+  return `<g class="acc acc-braid">${side(40, -1)}${side(100, 1)}</g>`;
 }
 
 /** 按造型绘制两只耳朵：垂耳圆润下垂、圆耳短小、长耳挺拔、尖耳与无耳 */
@@ -341,13 +349,13 @@ export function rabbitSvg(
       ${backHair}
       ${pants}
       ${skirt}
-      ${braid}
       ${ears}
       ${clothes}
       <circle cx="70" cy="75" r="${isLabubu ? 44 : 38}" fill="url(#${bodyId})"/>
       ${spots}
       ${frontHair}
       ${hairpin}
+      ${braid}
       ${necklace}
       ${eye}
       ${features}
@@ -424,13 +432,17 @@ export function accessoryIconSvg(slot: AccessorySlot, colorName = '蜜桃粉'): 
       <path d="M10 20 L38 20" fill="none" stroke="${color.dark}" stroke-width="1.6"/>
       <rect x="19" y="25" width="10" height="9" rx="2" fill="${color.light}" stroke="${color.dark}" stroke-width="1.5"/>`;
   } else {
-    // braid 长辫
-    art = `<ellipse cx="24" cy="32" rx="8" ry="7" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-      <ellipse cx="24" cy="21" rx="7" ry="6.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-      <ellipse cx="24" cy="11" rx="5.5" ry="5.5" fill="${color.main}" stroke="${color.dark}" stroke-width="2"/>
-      <path d="M19 32 Q24 35 29 32 M19 21 Q24 24 29 21" fill="none" stroke="${color.dark}" stroke-width="1.3" opacity="0.6"/>
-      <path d="M24 6 L16 2 L16 11 Z M24 6 L32 2 L32 11 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.4" stroke-linejoin="round"/>
-      <circle cx="24" cy="6" r="2.6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.2"/>`;
+    // braid 双麻花辫：两条从两侧垂下的小辫子
+    art = `<path d="M14 8 Q9 24 11 36 M34 8 Q39 24 37 36" fill="none" stroke="${color.dark}" stroke-width="1.8" stroke-linecap="round"/>
+      <ellipse cx="13" cy="15" rx="5.4" ry="6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <ellipse cx="11.5" cy="25" rx="4.8" ry="5.4" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <ellipse cx="11" cy="34" rx="4.2" ry="4.6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <ellipse cx="35" cy="15" rx="5.4" ry="6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <ellipse cx="36.5" cy="25" rx="4.8" ry="5.4" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <ellipse cx="37" cy="34" rx="4.2" ry="4.6" fill="${color.main}" stroke="${color.dark}" stroke-width="1.8"/>
+      <path d="M11 38 L5 35 L5 42 Z M11 38 L17 35 L17 42 Z M37 38 L31 35 L31 42 Z M37 38 L43 35 L43 42 Z" fill="${color.light}" stroke="${color.dark}" stroke-width="1.2" stroke-linejoin="round"/>
+      <circle cx="11" cy="38" r="2.2" fill="${color.main}" stroke="${color.dark}" stroke-width="1"/>
+      <circle cx="37" cy="38" r="2.2" fill="${color.main}" stroke="${color.dark}" stroke-width="1"/>`;
   }
   return wrap('0 0 48 44', art, 'accessory-icon');
 }

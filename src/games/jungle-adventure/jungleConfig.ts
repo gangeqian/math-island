@@ -9,26 +9,31 @@ export const JUNGLE_REGIONS: JungleRegionDef[] = [
     id: 1, name: '神秘森林', subtitle: '第一区域 · 第 1～10 关', coinsPerLevel: 6,
     rewardId: 'jungle:forest', rewardLabel: '森林守护者勋章', medal: '森林守护者',
     sky: '#bfe6a8', leaf: '#2f9e5c', ground: '#7cc36b',
+    image: './jungle/region1-forest.webp',
   },
   {
     id: 2, name: '瀑布峡谷', subtitle: '第二区域 · 第 11～20 关', coinsPerLevel: 7,
     rewardId: 'jungle:waterfall', rewardLabel: '瀑布探险家勋章', medal: '瀑布探险家',
     sky: '#a9dcf0', leaf: '#3a8f7a', ground: '#69b79a',
+    image: './jungle/region2-waterfall.webp',
   },
   {
     id: 3, name: '萤火沼泽', subtitle: '第三区域 · 第 21～30 关', coinsPerLevel: 8,
     rewardId: 'jungle:swamp', rewardLabel: '萤火收藏家勋章', medal: '萤火收藏家',
     sky: '#b9c7e8', leaf: '#4a8f5e', ground: '#7fa86a',
+    image: './jungle/region3-swamp.webp',
   },
   {
     id: 4, name: '远古遗迹', subtitle: '第四区域 · 第 31～40 关', coinsPerLevel: 9,
     rewardId: 'jungle:ruins', rewardLabel: '远古文明勋章', medal: '远古文明',
     sky: '#dcc9a6', leaf: '#6f8b52', ground: '#b39a6a',
+    image: './jungle/region4-ruins.webp',
   },
   {
     id: 5, name: '黄金神殿', subtitle: '第五区域 · 第 41～50 关', coinsPerLevel: 11,
     rewardId: 'jungle:temple', rewardLabel: '黄金探险家勋章', medal: '黄金探险家',
     sky: '#f6dda0', leaf: '#8a7434', ground: '#d8b45c',
+    image: './jungle/region5-temple.webp',
   },
 ];
 

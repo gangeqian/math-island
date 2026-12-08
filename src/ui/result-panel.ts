@@ -77,6 +77,11 @@ export function renderResultPanel(
         <span class="reward-coins">${coinSvg()}<strong>+${summary.coinsEarned}</strong><small>金币</small></span>
         ${summary.firstCompletion ? '<span class="first-badge">首次通关奖励已发放</span>' : ''}
       </div>
+      ${beachMode && sceneActionLabel.includes('丛林') ? `
+      <button class="btn btn-explore-hero" type="button" data-action="jungle-explore">
+        <span class="explore-hero-spark explore-hero-spark-left">${starSvg(true)}</span> 开始探险 <span class="explore-hero-spark explore-hero-spark-right">${starSvg(true)}</span>
+        <small>通关获得 1 次机会，去看看发现了什么宝物</small>
+      </button>` : ''}
       <div class="carrot-reward" aria-label="本关获得 ${reward.count} 根胡萝卜">
         <div class="carrot-reward-title">本关获得 <strong>${reward.count}</strong> 根胡萝卜</div>
         <div class="carrot-row">${Array.from({ length: reward.count }, (_, i) => `<span class="reward-carrot" style="animation-delay:${(i * 0.08).toFixed(2)}s">${carrotSvg()}</span>`).join('')}</div>
@@ -124,5 +129,6 @@ export function renderResultPanel(
   section.querySelector('[data-action="home"]')?.addEventListener('click', handlers.onHome);
   section.querySelector('[data-action="open-chest"]')?.addEventListener('click', handlers.onOpenChest);
   section.querySelector('[data-action="beach-dig"]')?.addEventListener('click', () => handlers.onBeachDig?.());
+  section.querySelector('[data-action="jungle-explore"]')?.addEventListener('click', () => handlers.onBeachDig?.());
   return section;
 }

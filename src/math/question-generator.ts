@@ -26,8 +26,9 @@ function questionKey(question: Question): string {
 export function createQuestion(
   level: DifficultyLevel,
   rng: RandomSource = defaultRandom,
+  desiredOperator?: '+' | '-',
 ): Question {
-  const plan = planOperands(level, rng);
+  const plan = planOperands(level, rng, desiredOperator);
   const isChain = plan.operandC !== undefined && plan.operator2 !== undefined;
   const evaluation = isChain
     ? evaluateTwoSteps(plan.a, plan.operator, plan.b, plan.operator2!, plan.operandC!)
@@ -74,6 +75,8 @@ export function createQuestion(
 export interface GenerateQuestionsOptions {
   count?: number;
   rng?: RandomSource;
+  /** 数字过河主流程开启：按题号交替加减，保证每关大致各半。练习模式等其它调用方不传，行为不变。 */
+  alternateAddSub?: boolean;
 }
 
 export function generateQuestions(
@@ -87,9 +90,19 @@ export function generateQuestions(
 
   for (let index = 0; index < count; index += 1) {
     let chosen: Question | undefined;
+    // 交替模式：偶数位期望减、奇数位期望加，保证每关加减各半（与丛林/沙滩一致）
+    const desired: '+' | '-' | undefined = options.alternateAddSub ? (index % 2 === 0 ? '-' : '+') : undefined;
     for (let attempt = 0; attempt < 300; attempt += 1) {
-      const candidate = createQuestion(level, rng);
+      const candidate = createQuestion(level, rng, desired);
       const key = questionKey(candidate);
+      if (desired && candidate.operator !== desired) {
+        // 某些难度无法产出期望运算符（如乘除/三数），接受其实际运算符即可
+        if (attempt === 299) {
+          chosen = candidate;
+          used.add(key);
+        }
+        continue;
+      }
       if (!used.has(key)) {
         chosen = candidate;
         used.add(key);

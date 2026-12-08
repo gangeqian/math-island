@@ -267,8 +267,8 @@ export function getKnowledgeLabel(point: KnowledgePoint): string {
  * 题目中不出现 0：操作数从 1 起，减法结果至少为 1。
  * 这样题面、答案和干扰项都不会出现 0，符合低龄儿童练习习惯。
  */
-function planWithin(max: number, rng: RandomSource): OperandPlan {
-  const operator: Operator = pickOne(rng, ['+', '-'] as const);
+function planWithin(max: number, rng: RandomSource, desired?: '+' | '-'): OperandPlan {
+  const operator: Operator = desired ?? pickOne(rng, ['+', '-'] as const);
   if (operator === '+') {
     const a = randomInt(rng, 1, max - 1);
     const b = randomInt(rng, 1, max - a);
@@ -279,8 +279,8 @@ function planWithin(max: number, rng: RandomSource): OperandPlan {
   return { a, b, operator, knowledgePoint: 'sub10' };
 }
 
-function planNoCarry(rng: RandomSource): OperandPlan {
-  const operator: Operator = pickOne(rng, ['+', '-'] as const);
+function planNoCarry(rng: RandomSource, desired?: '+' | '-'): OperandPlan {
+  const operator: Operator = desired ?? pickOne(rng, ['+', '-'] as const);
   if (operator === '+') {
     // 19 在不进位加法里只能配 0，这里上限收到 18，个位也最小留 1
     const a = randomInt(rng, 10, 18);
@@ -321,9 +321,9 @@ function planBorrowSubtraction(rng: RandomSource): OperandPlan {
  * 三数连加减：连加、连减、加后减、减后加四种形式。
  * 每一步的中间结果和最终结果都必须在 1 到 max 之间，且不能出现 0。
  */
-function planChain(max: number, knowledgePoint: KnowledgePoint, rng: RandomSource): OperandPlan {
+function planChain(max: number, knowledgePoint: KnowledgePoint, rng: RandomSource, desired?: '+' | '-'): OperandPlan {
   for (let attempt = 0; attempt < 600; attempt += 1) {
-    const operator: Operator = pickOne(rng, ['+', '-'] as const);
+    const operator: Operator = desired ?? pickOne(rng, ['+', '-'] as const);
     const operator2: Operator = pickOne(rng, ['+', '-'] as const);
     const a = randomInt(rng, 1, max);
     const b = randomInt(rng, 1, max);
@@ -352,8 +352,9 @@ function planWithinRange(
   addPoint: KnowledgePoint,
   subPoint: KnowledgePoint,
   rng: RandomSource,
+  desired?: '+' | '-',
 ): OperandPlan {
-  const operator: Operator = pickOne(rng, ['+', '-'] as const);
+  const operator: Operator = desired ?? pickOne(rng, ['+', '-'] as const);
   if (operator === '+') {
     const a = randomInt(rng, 1, max - 1);
     const b = randomInt(rng, 1, max - a);
@@ -629,36 +630,44 @@ function pickEval(ev: { answer: number; firstResult: number; firstExpression: st
   };
 }
 
-export function planOperands(level: DifficultyLevel, rng: RandomSource): OperandPlan {
+/**
+ * desired 为交替模式下期望的运算符（'+'/'-'）。仅影响支持加减切换的关卡，
+ * 传 undefined 时行为与原来完全一致，保证难度定义测试不受影响。
+ */
+export function planOperands(level: DifficultyLevel, rng: RandomSource, desired?: '+' | '-'): OperandPlan {
   switch (level) {
     case 1:
-      return planWithin(5, rng);
+      return planWithin(5, rng, desired);
     case 2:
-      return planWithin(10, rng);
+      return planWithin(10, rng, desired);
     case 3:
-      return planNoCarry(rng);
+      return planNoCarry(rng, desired);
     case 4:
-      return planCarryAddition(rng);
+      // 专项进位加关：交替模式下用 20 以内两数加减按期望运算符出题，保持知识点与运算符一致
+      return desired ? planWithin(20, rng, desired) : planCarryAddition(rng);
     case 5:
-      return planBorrowSubtraction(rng);
+      // 专项退位减关：同上
+      return desired ? planWithin(20, rng, desired) : planBorrowSubtraction(rng);
     case 6: {
+      // 20 以内混合关：交替模式下直接用两数加减按期望运算符出题，保证整关加减均衡
+      if (desired) return planWithin(20, rng, desired);
       const sourceLevel = pickOne(rng, [2, 3, 4, 5] as const);
       return planOperands(sourceLevel, rng);
     }
     case 7:
-      return planChain(10, 'chain10', rng);
+      return planChain(10, 'chain10', rng, desired);
     case 8:
-      return planChain(20, 'chain20', rng);
+      return planChain(20, 'chain20', rng, desired);
     case 9:
-      return planWithinRange(30, 'add30', 'sub30', rng);
+      return planWithinRange(30, 'add30', 'sub30', rng, desired);
     case 10:
-      return planWithinRange(50, 'add50', 'sub50', rng);
+      return planWithinRange(50, 'add50', 'sub50', rng, desired);
     case 11:
-      return planWithinRange(100, 'add100', 'sub100', rng);
+      return planWithinRange(100, 'add100', 'sub100', rng, desired);
     case 12:
-      return planChain(40, 'chain40', rng);
+      return planChain(40, 'chain40', rng, desired);
     case 13:
-      return planChain(100, 'chain100', rng);
+      return planChain(100, 'chain100', rng, desired);
     case 14:
       return planMultiply(6, 'mul6', rng);
     case 15:

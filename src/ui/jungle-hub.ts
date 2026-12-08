@@ -35,7 +35,8 @@ export function renderJungleHub(record: LearningRecord, handlers: JungleHubHandl
       <button class="jungle-token-chip" type="button" data-action="quick-explore">${coinSvg()} 探险机会 <strong>${progress.explorationTokens}</strong></button>
     </div>
     <div class="jungle-hub-banner">
-      ${jungleBackgroundSvg('#bfe6a8', '#2f9e5c', '#7cc36b')}
+      <div class="jungle-hub-banner-fallback">${jungleBackgroundSvg('#bfe6a8', '#2f9e5c', '#7cc36b')}</div>
+      <img class="jungle-hub-banner-img" src="./jungle/region1-forest.webp" alt="丛林探险" onerror="this.style.display='none'">
       <div class="jungle-hub-banner-text">穿越神秘丛林，探索远古遗迹，结识动物朋友！</div>
     </div>
     <p class="jungle-hub-intro">完成数学挑战，每关获得一次探险机会。五大区域自由探索！</p>
@@ -55,7 +56,10 @@ export function renderJungleHub(record: LearningRecord, handlers: JungleHubHandl
         const medals = progress.medals.includes(region.medal);
         return `
           <article class="jungle-region-card ${unlocked ? '' : 'is-locked'}" style="--jg-sky:${region.sky};--jg-leaf:${region.leaf};--jg-ground:${region.ground}">
-            <div class="jungle-region-thumb">${jungleBackgroundSvg(region.sky, region.leaf, region.ground)}</div>
+            <div class="jungle-region-thumb">
+              <div class="jungle-region-thumb-fallback">${jungleBackgroundSvg(region.sky, region.leaf, region.ground)}</div>
+              <img src="${region.image}" alt="${region.name}" loading="lazy" onerror="this.style.display='none'">
+            </div>
             <h2>${region.name}</h2>
             <p>${region.subtitle}</p>
             <p>关卡 ${levels}/10 · ${medals ? `🏅 ${region.medal}` : `完成奖励：${region.rewardLabel}`}</p>

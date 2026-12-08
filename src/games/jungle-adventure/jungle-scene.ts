@@ -1,19 +1,18 @@
-import { animalSvg, rabbitSvg, starSvg } from '../../art/svg';
+import { animalSvg, chestSvg, starSvg } from '../../art/svg';
 import { jungleBackgroundSvg } from '../../art/jungle-art';
 import type { AnimalId } from '../../core/types';
 import { MAX_CHEERING_ANIMALS } from '../../services/customization';
+import { JUNGLE_REGIONS } from './jungleConfig';
 import type { RabbitMood, SceneController, SceneOptions } from '../types';
 
-/** 丛林答题场景：兔子穿过丛林走向宝藏，答对时向前跳跃 */
+/** 丛林答题场景：探险小女孩穿过对应区域的丛林插画走向宝藏，答对时前进 */
 export class JungleScene implements SceneController {
   private readonly container: HTMLElement;
   private readonly questionCount: number;
   private readonly reducedMotion: boolean;
-  private readonly outfit: SceneOptions['outfit'];
-  private readonly style: SceneOptions['style'];
-  private readonly tint: SceneOptions['tint'];
+  private readonly region: number;
   private readonly cheeringAnimals: AnimalId[];
-  private rabbitEl: HTMLElement | null = null;
+  private girlEl: HTMLElement | null = null;
   private chestEl: HTMLElement | null = null;
   private animalsEl: HTMLElement | null = null;
   private particles: HTMLElement[] = [];
@@ -23,30 +22,32 @@ export class JungleScene implements SceneController {
     this.container = container;
     this.questionCount = questionCount;
     this.reducedMotion = options.reducedMotion;
-    this.outfit = options.outfit;
-    this.style = options.style;
-    this.tint = options.tint;
+    this.region = Math.min(5, Math.max(1, options.jungleRegion ?? 1));
     this.cheeringAnimals = options.cheeringAnimals;
     this.render();
   }
 
   private targetLeft(step: number): number {
-    if (step > this.questionCount) return 82;
-    return Math.min(78, 12 + step * (66 / Math.max(1, this.questionCount)));
+    if (step > this.questionCount) return 80;
+    return Math.min(76, 10 + step * (66 / Math.max(1, this.questionCount)));
   }
 
   private render(): void {
-    this.container.classList.add('jungle-scene');
+    this.container.classList.add('jungle-scene', 'jungle-scene-photo');
     this.container.classList.toggle('reduced-motion', this.reducedMotion);
+    const regionDef = JUNGLE_REGIONS[this.region - 1];
     this.container.innerHTML = `
-      ${jungleBackgroundSvg()}
+      <div class="jungle-scene-bg">
+        <div class="jungle-scene-bg-fallback">${jungleBackgroundSvg(regionDef.sky, regionDef.leaf, regionDef.ground)}</div>
+        <img src="${regionDef.image}" alt="${regionDef.name}" onerror="this.style.display='none'">
+      </div>
       <div class="jungle-title-badge">🌴 丛林探险</div>
       <div class="jungle-animals"></div>
-      <div class="jungle-rabbit scene-rabbit">${rabbitSvg('idle', this.outfit, this.style, this.tint)}</div>
-      <div class="jungle-chest">🎁</div>
+      <div class="jungle-explorer-girl"><img src="./jungle/explorer-girl.webp" alt="探险家"></div>
+      <div class="jungle-chest">${chestSvg(false)}</div>
       <div class="jungle-flag">宝藏就在前面！</div>
     `;
-    this.rabbitEl = this.container.querySelector('.jungle-rabbit');
+    this.girlEl = this.container.querySelector('.jungle-explorer-girl');
     this.chestEl = this.container.querySelector('.jungle-chest');
     this.animalsEl = this.container.querySelector('.jungle-animals');
     for (const animal of this.cheeringAnimals) this.appendAnimal(animal, false);
@@ -67,25 +68,27 @@ export class JungleScene implements SceneController {
     this.appendAnimal(id, true);
   }
 
+  /** 兼容统一场景协议：情绪变化通过小女孩的轻微姿态表现 */
   setRabbitMood(mood: RabbitMood): void {
-    if (!this.rabbitEl) return;
-    this.rabbitEl.innerHTML = rabbitSvg(mood, this.outfit, this.style, this.tint);
+    if (!this.girlEl) return;
+    this.girlEl.classList.toggle('is-happy', mood === 'happy');
+    this.girlEl.classList.toggle('is-jumping', mood === 'jump');
   }
 
   async onCorrect(step: number): Promise<void> {
-    const rabbit = this.rabbitEl;
-    if (!rabbit) return;
+    const girl = this.girlEl;
+    if (!girl) return;
     const target = this.targetLeft(step);
     const from = this.targetLeft(this.currentStep);
     const distance = ((target - from) / 100) * this.container.clientWidth;
     this.currentStep = step;
-    rabbit.style.left = `${target}%`;
+    girl.style.left = `${target}%`;
     if (this.reducedMotion || Math.abs(distance) < 2) return;
     this.setRabbitMood('jump');
-    const animation = rabbit.animate([
+    const animation = girl.animate([
       { transform: 'translateY(0) rotate(0deg)' },
-      { transform: `translate(${distance * 0.4}px, -32px) rotate(-8deg)`, offset: 0.4 },
-      { transform: `translate(${distance * 0.7}px, -44px) rotate(6deg)`, offset: 0.7 },
+      { transform: `translate(${distance * 0.4}px, -24px) rotate(-6deg)`, offset: 0.4 },
+      { transform: `translate(${distance * 0.7}px, -32px) rotate(5deg)`, offset: 0.7 },
       { transform: `translate(${distance}px, 0) rotate(0deg)` },
     ], { duration: 620, easing: 'ease-in-out' });
     await animation.finished.catch(() => undefined);
@@ -95,7 +98,10 @@ export class JungleScene implements SceneController {
   async onFinish(total: number): Promise<void> {
     this.setRabbitMood('happy');
     await this.onCorrect(total + 1);
-    if (this.chestEl) this.chestEl.classList.add('is-open');
+    if (this.chestEl) {
+      this.chestEl.innerHTML = chestSvg(true);
+      this.chestEl.classList.add('is-open');
+    }
     this.celebrate();
   }
 
@@ -119,8 +125,8 @@ export class JungleScene implements SceneController {
   dispose(): void {
     for (const particle of this.particles) particle.remove();
     this.particles = [];
-    if (this.rabbitEl) this.rabbitEl.getAnimations().forEach((animation) => animation.cancel());
-    this.rabbitEl = null;
+    if (this.girlEl) this.girlEl.getAnimations().forEach((animation) => animation.cancel());
+    this.girlEl = null;
     this.chestEl = null;
     this.animalsEl = null;
   }

@@ -44,6 +44,10 @@ export function renderJungleExplore(
     <div class="jungle-region-tabs">
       ${JUNGLE_REGIONS.map((item) => `<button class="jungle-region-tab ${item.id === region ? 'is-active' : ''}" type="button" data-region="${item.id}" ${regionUnlocked(progress, item.id) ? '' : 'disabled'}>${item.name}</button>`).join('')}
     </div>
+    <div class="jungle-explore-banner">
+      <img src="${JUNGLE_REGIONS[region - 1].image}" alt="${JUNGLE_REGIONS[region - 1].name}" onerror="this.style.display='none'">
+      <span>${JUNGLE_REGIONS[region - 1].name}</span>
+    </div>
     <p class="jungle-explore-tip">选一个地点探索，每次消耗 1 次机会，必得奖励！</p>
     <div class="jungle-spot-grid">
       ${spots.map((spot) => {
@@ -132,15 +136,34 @@ export function renderJungleReveal(result: JungleExplorationResult, handlers: Ju
     title = '发现宝物啦！';
     rarityLine = `${RARITY_LABEL[result.rarity ?? 'common']} · ${result.treasureName}`;
     message = result.firstDiscovery
-      ? '✨ 图鉴首次发现，额外奖励已发放！'
+      ? '图鉴首次发现，额外奖励已发放！'
       : `重复宝物已折算 ${result.convertedCoins} 金币，没有浪费～`;
   }
 
+  // 爆炸粒子：稀有度越高越热闹，从宝物中心向外迸射
+  const rarity = result.rarity ?? 'common';
+  const particleCount = rarity === 'legendary' ? 22 : rarity === 'epic' ? 18 : rarity === 'rare' ? 14 : 10;
+  const particles = Array.from({ length: particleCount }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / particleCount + (i % 2 ? 0.2 : -0.2);
+    const distance = 70 + (i % 4) * 18;
+    const dx = Math.round(Math.cos(angle) * distance);
+    const dy = Math.round(Math.sin(angle) * distance);
+    const delay = (i % 5) * 0.03;
+    const kind = i % 3;
+    const glyph = kind === 0 ? '✦' : kind === 1 ? '✧' : '●';
+    return `<span class="jungle-burst-particle" style="--dx:${dx}px;--dy:${dy}px;animation-delay:${delay}s">${glyph}</span>`;
+  }).join('');
+
   overlay.innerHTML = `
-    <div class="jungle-reveal-card ${isAnimal ? 'is-animal' : ''} ${isCoins ? 'is-coins' : ''}">
+    <div class="jungle-reveal-card ${isAnimal ? 'is-animal' : ''} ${isCoins ? 'is-coins' : ''}" data-rarity="${rarity}">
+      <div class="jungle-reveal-burst" aria-hidden="true">
+        <span class="jungle-burst-flash"></span>
+        <span class="jungle-burst-ring"></span>
+        ${particles}
+      </div>
       <h2>${title}</h2>
-      ${art}
-      <div class="jungle-reveal-rarity" data-rarity="${result.rarity ?? 'common'}">${rarityLine}</div>
+      <div class="jungle-reveal-art-stage">${art}</div>
+      <div class="jungle-reveal-rarity" data-rarity="${rarity}">${rarityLine}</div>
       ${result.coins > 0 ? `<div class="jungle-reveal-coins">${coinSvg()} +${result.coins}${(isAnimal && result.animalFirst) || result.firstDiscovery ? '（首次奖励）' : ''}</div>` : ''}
       ${result.pity ? `<div class="jungle-reveal-pity">⭐ 保底触发，${result.pity === 'legendary' ? '传说' : '史诗'}宝物！</div>` : ''}
       <p>${message}</p>

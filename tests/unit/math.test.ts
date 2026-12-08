@@ -511,4 +511,25 @@ describe('进阶关卡 9～20', () => {
       expect(checked).toBeGreaterThan(0);
     }
   });
+
+  it('数字过河交替模式：两数加减关每关加减大致各半', () => {
+    // 仅检查两数加减难度（1/2/3/4/5/6/9/10/11）；三数连加减与乘除关不适用此规则
+    const twoTermLevels = [1, 2, 3, 4, 5, 6, 9, 10, 11];
+    for (const level of twoTermLevels) {
+      for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        const questions = generateQuestions(level as never, { count: 5, rng: new SeededRandom(level * 1000 + seed), alternateAddSub: true });
+        let add = 0;
+        let sub = 0;
+        for (const q of questions) {
+          if (q.operandC !== undefined) continue; // 跳过三数题
+          if (q.operator === '+') add += 1;
+          else if (q.operator === '-') sub += 1;
+        }
+        const total = add + sub;
+        if (total === 0) continue;
+        expect(sub / total, `难度 ${level} 种子 ${seed} 减法占比异常`).toBeGreaterThanOrEqual(0.3);
+        expect(sub / total, `难度 ${level} 种子 ${seed} 减法占比异常`).toBeLessThanOrEqual(0.7);
+      }
+    }
+  });
 });
