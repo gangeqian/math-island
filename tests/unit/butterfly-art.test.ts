@@ -87,4 +87,26 @@ describe('小兔子饰品穿戴', () => {
       expect(icon).toContain('class="accessory-icon"');
     }
   });
+
+  it('发箍、围巾、手套各自渲染独立装饰层', () => {
+    const svg = rabbitSvg('idle', {
+      headband: { slot: 'headband', colorName: '蜜桃粉', label: '蜜桃粉发箍' },
+      scarf: { slot: 'scarf', colorName: '晴空蓝', label: '晴空蓝围巾' },
+      gloves: { slot: 'gloves', colorName: '阳光金', label: '阳光金手套' },
+    });
+    for (const slot of ['headband', 'scarf', 'gloves']) {
+      expect(svg).toContain(`class="acc acc-${slot}"`);
+    }
+    expect(countMatches(svg, /class="acc acc-/g)).toBe(3);
+  });
+
+  it('发箍、围巾、手套图标都是完整 SVG，不再误画成长辫', () => {
+    for (const slot of ['headband', 'scarf', 'gloves'] as const) {
+      const icon = accessoryIconSvg(slot, '葡萄紫');
+      expect(icon.startsWith('<svg')).toBe(true);
+      expect(icon).toContain('</svg>');
+      expect(icon).toContain('class="accessory-icon"');
+      expect(icon).not.toContain('class="acc acc-braid"');
+    }
+  });
 });

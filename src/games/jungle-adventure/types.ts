@@ -1,7 +1,7 @@
 import type { DifficultyLevel, KnowledgePoint } from '../../core/types';
 
-/** 丛林探险场景标识 */
-export type JungleRarity = 'common' | 'rare' | 'epic' | 'legendary';
+/** 丛林探险场景标识。mythic 为上古神兽专属档，比传说更稀有，仅星星商店兑换产出。 */
+export type JungleRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 /** 奖励大类：先抽大类，再抽宝物稀有度，两阶段互不干扰 */
 export type JungleRewardType = 'treasure' | 'rareTreasure' | 'animal' | 'specialTreasure' | 'coins';
@@ -22,7 +22,9 @@ export type JungleTreasureArt =
   | 'stoneTotem' | 'sunDisc' | 'serpentRing' | 'goldenBell' | 'scarab' | 'moonStone'
   | 'obsidianBlade' | 'emeraldEye' | 'lostCompass' | 'phoenixFeather' | 'sphinxAmulet' | 'royalScepter'
   | 'goldenSun' | 'tribalDrum' | 'crystalSkull' | 'templeCoin' | 'sacredFigurine' | 'eternalFlame'
-  | 'auroraFeather';
+  | 'auroraFeather'
+  // 上古神兽专属图标
+  | 'beastQilin' | 'beastDragon' | 'beastTurtle' | 'beastPhoenix';
 
 export type JungleAnimalArt = JungleAnimalId;
 
@@ -148,6 +150,10 @@ export interface JungleProgress {
   challengeIds: string[];
   /** 低龄模式：乘除降级为加减，默认 true */
   lowAgeMode: boolean;
+  /** 星星兑换超级惊喜的累计次数，用于递增兑换价格 */
+  superSurpriseCount: number;
+  /** 星星兑换上古神兽的累计次数，用于递增兑换价格 */
+  beastExchangeCount: number;
 }
 
 export type JungleBlueprintType =
@@ -196,4 +202,8 @@ export interface JungleExplorationResult {
   convertedCoins: number;
   /** 本次新领取的成就 id */
   unlockedRewards: string[];
+  /** 是否为星星兑换的超级惊喜：必出史诗及以上并附大额金币 */
+  superSurprise?: boolean;
+  /** 是否为星星兑换的上古神兽：必出神兽宝物并附超大额金币 */
+  mythicBeast?: boolean;
 }

@@ -1,4 +1,4 @@
-import { coinSvg } from '../art/svg';
+import { coinSvg, starSvg } from '../art/svg';
 import { jungleBackgroundSvg, jungleMarkerSvg } from '../art/jungle-art';
 import type { LearningRecord } from '../core/types';
 import {
@@ -8,6 +8,7 @@ import {
   completedLevelCount, discoveredAnimalCount, discoveredTreasureCount,
   ensureJungleProgress, regionUnlocked,
 } from '../games/jungle-adventure/progress';
+import { beastExchangeCost, starExchangeCost } from '../games/jungle-adventure/explorationEngine';
 
 export interface JungleHubHandlers {
   onLevels: (region: number) => void;
@@ -17,11 +18,14 @@ export interface JungleHubHandlers {
   onJournal: () => void;
   onHome: () => void;
   onToggleLowAge: () => void;
+  onStarExchange: () => void;
+  onBeastExchange: () => void;
 }
 
 export interface JungleLevelHandlers {
   onPick: (levelId: number) => void;
   onBack: () => void;
+  onQuestionCount: (count: 10 | 20) => void;
 }
 
 export function renderJungleHub(record: LearningRecord, handlers: JungleHubHandlers): HTMLElement {
@@ -48,6 +52,25 @@ export function renderJungleHub(record: LearningRecord, handlers: JungleHubHandl
       <span>🗺️ 通关 ${progress.completedLevels.length}/50</span>
       <span>💎 宝物 ${discoveredTreasureCount(progress)}/${TOTAL_JUNGLE_TREASURES}</span>
       <span>🐾 动物 ${discoveredAnimalCount(progress)}/${TOTAL_JUNGLE_ANIMALS}</span>
+      <span class="jungle-star-stat">${starSvg(true)} 星星 <strong>${record.starBalance}</strong></span>
+    </div>
+    <div class="jungle-star-shop">
+      <div class="jungle-star-shop-text">
+        <strong>⭐ 星星商店 · 超级惊喜</strong>
+        <span>通关攒星星，兑换一次超级惊喜：必得史诗及以上宝物，还有大额金币！</span>
+      </div>
+      <button class="btn btn-primary btn-mini" type="button" data-action="star-exchange" ${record.starBalance >= starExchangeCost(progress.superSurpriseCount ?? 0) ? '' : 'disabled'}>
+        兑换 · ${starExchangeCost(progress.superSurpriseCount ?? 0)} 星
+      </button>
+    </div>
+    <div class="jungle-star-shop jungle-beast-shop">
+      <div class="jungle-star-shop-text">
+        <strong>🐉 星星商店 · 上古神兽</strong>
+        <span>攒更多星星，请来一只上古神兽：麒麟、神龙、玄武、凤凰，比传说更稀有，还带超大额金币！</span>
+      </div>
+      <button class="btn btn-primary btn-mini" type="button" data-action="beast-exchange" ${record.starBalance >= beastExchangeCost(progress.beastExchangeCount ?? 0) ? '' : 'disabled'}>
+        兑换 · ${beastExchangeCost(progress.beastExchangeCount ?? 0)} 星
+      </button>
     </div>
     <div class="jungle-region-list">
       ${JUNGLE_REGIONS.map((region) => {
@@ -81,6 +104,8 @@ export function renderJungleHub(record: LearningRecord, handlers: JungleHubHandl
   section.querySelector('[data-action="collection"]')?.addEventListener('click', handlers.onCollection);
   section.querySelector('[data-action="journal"]')?.addEventListener('click', handlers.onJournal);
   section.querySelector('[data-action="toggle-low-age"]')?.addEventListener('click', handlers.onToggleLowAge);
+  section.querySelector('[data-action="star-exchange"]')?.addEventListener('click', handlers.onStarExchange);
+  section.querySelector('[data-action="beast-exchange"]')?.addEventListener('click', handlers.onBeastExchange);
   section.querySelectorAll<HTMLButtonElement>('[data-region-levels]').forEach((button) => {
     button.addEventListener('click', () => handlers.onLevels(Number(button.dataset.regionLevels)));
   });
@@ -102,7 +127,12 @@ export function renderJungleLevels(
       <button class="back-btn" type="button" data-action="back">← 返回丛林</button>
       <h1>${JUNGLE_REGIONS[region - 1].name}</h1>
     </div>
-    <p>每关 5 道题，通关获得 1 次探险机会。关卡可自由选择。</p>
+    <p>每关 ${record.jungleQuestionCount} 道题，通关获得 1 次探险机会。答得越好，星星越多。</p>
+    <div class="question-count-picker" role="group" aria-label="每关题量">
+      <span class="question-count-label">每关题量</span>
+      <button class="count-option ${record.jungleQuestionCount === 10 ? 'is-active' : ''}" type="button" data-count="10" aria-pressed="${record.jungleQuestionCount === 10}">10 题</button>
+      <button class="count-option ${record.jungleQuestionCount === 20 ? 'is-active' : ''}" type="button" data-count="20" aria-pressed="${record.jungleQuestionCount === 20}">20 题</button>
+    </div>
     <div class="jungle-level-grid">
       ${Array.from({ length: 10 }, (_, index) => {
         const id = first + index;
@@ -110,12 +140,15 @@ export function renderJungleLevels(
         const stars = progress.bestStars[`j-${id}`] ?? 0;
         return `<button class="jungle-level-btn ${done ? 'is-done' : ''}" type="button" data-level="${id}">
           <span class="jungle-level-art">${jungleMarkerSvg()}</span>
-          <span>第 ${id} 关</span><small>${done ? '★'.repeat(stars) : '未通关'}</small>
+          <span>第 ${id} 关</span><small>${done ? `★${stars}` : '未通关'}</small>
         </button>`;
       }).join('')}
     </div>
   `;
   section.querySelector('[data-action="back"]')?.addEventListener('click', handlers.onBack);
+  section.querySelectorAll<HTMLButtonElement>('[data-count]').forEach((button) => {
+    button.addEventListener('click', () => handlers.onQuestionCount(Number(button.dataset.count) as 10 | 20));
+  });
   section.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((button) => {
     button.addEventListener('click', () => handlers.onPick(Number(button.dataset.level)));
   });

@@ -8,6 +8,7 @@ import type {
 } from '../core/types';
 import { defaultRandom } from '../math/random';
 import { evaluateStars } from '../math/statistics';
+import { starCap } from './star-reward';
 import { effortTierFor, EFFORT_TIERS, type EffortTier } from '../math/difficulty';
 
 export function levelKey(level: number, stage: number): string {
@@ -248,7 +249,7 @@ export function summarizeLevel(
   };
   return {
     challengeId,
-    stars: evaluateStars(correctSubmissions, totalSubmissions),
+    stars: evaluateStars(correctSubmissions, totalSubmissions, starCap(level, questionCount)),
     // 超时题与跳过题不发金币，答错跳题另扣金币，首次通关奖励照常给
     coinsEarned: calculateCoins(paidAttempts.length, firstCompletion) - coinPenalty,
     firstCompletion,
@@ -314,6 +315,7 @@ export function applyLevelCompletion(
     record.completedLevels.push(key);
   }
   record.bestStars[key] = Math.max(record.bestStars[key] ?? 0, summary.stars);
+  record.starBalance += summary.stars;
   record.totalCoins += summary.firstCompletion ? FIRST_COMPLETION_BONUS : 0;
   // 答题金币已实时发放，这里只扣回答错惩罚；惩罚上限是本关答题所得，不伤历史金币
   record.totalCoins = Math.max(0, record.totalCoins - summary.coinPenalty);

@@ -322,3 +322,31 @@ describe('沙滩挖宝 - 低龄模式出题', () => {
     }
   });
 });
+
+describe('沙滩挖宝 - 可选题量与评星', () => {
+  it('可生成 10 题和 20 题，题目合法且 id 唯一', () => {
+    for (const count of [10, 20] as const) {
+      const questions = generateBeachQuestions(5, new SeededRandom(777), true, count);
+      expect(questions).toHaveLength(count);
+      expect(new Set(questions.map((q) => q.id)).size).toBe(count);
+      for (const q of questions) expect(validateBeachQuestion(q)).toBe(true);
+    }
+  });
+
+  it('评星按答对比例与题量计算：难度 1 下 10 题满星 4、20 题满星 5', () => {
+    expect(beachStars(10, 10)).toBe(4);
+    expect(beachStars(7, 10)).toBe(2);
+    expect(beachStars(5, 10)).toBe(1);
+    expect(beachStars(20, 20)).toBe(5);
+    expect(beachStars(12, 20)).toBe(3);
+    expect(beachStars(11, 20)).toBe(1);
+  });
+
+  it('20 题首次通关仍只给 1 次挖宝机会', () => {
+    const record = createEmptyRecord();
+    const result = commitBeachLevelCompletion(record, 1, 'c1', 20, 30, 5000, 20, 20);
+    expect(result.stars).toBe(5);
+    expect(result.digTokenGranted).toBe(true);
+    expect(ensureBeachProgress(record).digTokens).toBe(1);
+  });
+});

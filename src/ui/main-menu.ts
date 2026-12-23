@@ -2,10 +2,12 @@ import { carrotSvg, chestSvg, coinSvg, flowerSvg, rabbitSvg, starSvg, treeSvg } 
 import type { LearningRecord } from '../core/types';
 import { carrotsToNextChest, pendingChestCount } from '../services/chest';
 import { collectedFruitKinds, smartTitle, streakThresholdFor } from '../services/customization';
+import { ensureJungleProgress } from '../games/jungle-adventure/progress';
+import { beastExchangeCost, starExchangeCost } from '../games/jungle-adventure/explorationEngine';
 import { renderAuthChip, type AuthChipOptions } from './auth-ui';
 
 /** 应用版本号，首页右下角展示，便于确认是否已更新到最新版 */
-export const APP_VERSION = 'V1.21.0';
+export const APP_VERSION = 'V1.29.0';
 
 /** 数字过河入口卡片插画：小兔子在水面石头上过河 */
 function riverCardSvg(): string {
@@ -47,6 +49,22 @@ function jungleCardSvg(): string {
   </svg>`;
 }
 
+/** 海底探险入口卡片插画：深蓝海水、珊瑚与潜水的小兔子 */
+function oceanCardSvg(): string {
+  return `<svg viewBox="0 0 120 80" role="img" aria-hidden="true">
+    <defs><linearGradient id="ocSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fd8e8"/><stop offset="1" stop-color="#1b6fa8"/></linearGradient></defs>
+    <rect x="0" y="0" width="120" height="80" rx="14" fill="url(#ocSea)"/>
+    <g fill="#ffffff" opacity=".55"><circle cx="22" cy="20" r="3"/><circle cx="30" cy="12" r="2"/><circle cx="96" cy="26" r="2.6"/><circle cx="104" cy="16" r="1.8"/></g>
+    <path d="M0 74 q20 -18 40 0 t40 0 t40 0 V80 H0 Z" fill="#0d5a86"/>
+    <path d="M20 74 q4 -20 10 0 M30 74 q-2 -14 4 0 M92 74 q4 -22 11 0" fill="none" stroke="#e8798f" stroke-width="3" stroke-linecap="round"/>
+    <g transform="translate(50 26)"><ellipse cx="12" cy="24" rx="12" ry="14" fill="#fff" stroke="#f0c9d6" stroke-width="2"/>
+      <ellipse cx="6" cy="8" rx="4" ry="10" fill="#fff" stroke="#f0c9d6" stroke-width="2"/><ellipse cx="18" cy="8" rx="4" ry="10" fill="#fff" stroke="#f0c9d6" stroke-width="2"/>
+      <circle cx="8" cy="22" r="1.6" fill="#444"/><circle cx="17" cy="22" r="1.6" fill="#444"/><circle cx="12.5" cy="26" r="1.6" fill="#ff8fa3"/>
+      <ellipse cx="24" cy="30" rx="4" ry="2.4" fill="#ffd35c" opacity=".9"/></g>
+    <path d="M96 50 q6 -5 12 0 q-6 5 -12 0 Z" fill="#ffb84d"/><path d="M108 50 l5 -4 v8 Z" fill="#ffb84d"/>
+  </svg>`;
+}
+
 export interface MainMenuHandlers {
   onStart: () => void;
   onLevelSelect: () => void;
@@ -71,6 +89,12 @@ export interface MainMenuHandlers {
   onBeach: () => void;
   /** 进入第三场景丛林探险 */
   onJungle: () => void;
+  /** 进入第四场景海底探险 */
+  onOcean: () => void;
+  /** 星星商店兑换超级惊喜 */
+  onStarExchange: () => void;
+  /** 星星商店兑换上古神兽 */
+  onBeastExchange: () => void;
 }
 
 export interface MainMenuOptions {
@@ -86,6 +110,9 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   const completed = record.completedLevels.length;
   const pending = pendingChestCount(record.totalCarrots);
   const carrotsLeft = carrotsToNextChest(record.totalCarrots);
+  const jungleProgress = ensureJungleProgress(record);
+  const starCost = starExchangeCost(jungleProgress.superSurpriseCount ?? 0);
+  const beastCost = beastExchangeCost(jungleProgress.beastExchangeCount ?? 0);
   section.innerHTML = `
     <div class="menu-scene">
       <div class="menu-sky">
@@ -131,7 +158,7 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
       <div class="menu-hero">
         <div class="logo-badge">${starSvg(true)}<span>数学小游戏</span></div>
         <h1 class="game-logo">数字探险岛</h1>
-        <p class="game-subtitle">三个游戏，一起探险</p>
+        <p class="game-subtitle">四个游戏，一起探险</p>
         <p class="menu-desc">选一个开始吧！</p>
         <div class="menu-game-picker">
           <button class="game-card game-card-river" type="button" data-action="start" aria-label="数字过河">
@@ -152,6 +179,11 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
             <span class="game-card-title">丛林探险</span>
             <span class="game-card-desc">穿越丛林遗迹，结识动物朋友</span>
           </button>
+          <button class="game-card game-card-ocean" type="button" data-action="ocean" aria-label="海底探险">
+            <span class="game-card-art">${oceanCardSvg()}</span>
+            <span class="game-card-title">海底探险</span>
+            <span class="game-card-desc">潜入大海深处，认识海洋伙伴</span>
+          </button>
         </div>
       </div>
       <div class="menu-mascot" id="menu-mascot">${rabbitSvg('happy', record.outfit, record.rabbitStyle, record.rabbitTint)}</div>
@@ -159,6 +191,23 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
         <span>聪明值 ${record.eatenFruitCount} · ${smartTitle(record.eatenFruitCount)}</span>
         <span>水果图鉴 ${collectedFruitKinds(record)}/6 · 动物朋友 ${record.unlockedAnimals.length}/8</span>
         <span class="streak-chip">连对 ${record.correctStreak}/${streakThresholdFor(record.currentDifficulty)} · 答对攒够就认识新朋友</span>
+      </div>
+      <div class="menu-star-zone">
+        <div class="menu-star-balance">${starSvg(true)} 我的星星 <strong id="menu-star-balance">${record.starBalance}</strong><small>四个游戏通关都能攒星星</small></div>
+        <div class="menu-star-shop">
+          <div class="menu-star-shop-text">
+            <strong>⭐ 星星商店 · 超级惊喜</strong>
+            <span>${starCost} 星兑换一次，必得史诗及以上宝物，还有大额金币</span>
+          </div>
+          <button class="btn btn-primary btn-mini" type="button" data-action="star-exchange" ${record.starBalance >= starCost ? '' : 'disabled'}>兑换 · ${starCost} 星</button>
+        </div>
+        <div class="menu-star-shop menu-beast-shop">
+          <div class="menu-star-shop-text">
+            <strong>🐉 星星商店 · 上古神兽</strong>
+            <span>${beastCost} 星请来麒麟、神龙、玄武或凤凰，比传说更稀有</span>
+          </div>
+          <button class="btn btn-primary btn-mini" type="button" data-action="beast-exchange" ${record.starBalance >= beastCost ? '' : 'disabled'}>兑换 · ${beastCost} 星</button>
+        </div>
       </div>
       <button class="chest-badge ${pending > 0 ? 'is-ready' : ''}" id="menu-chest" type="button" data-action="open-chest" ${pending > 0 ? '' : 'disabled'}>
         <span class="chest-badge-icon">${chestSvg(pending > 0)}</span>
@@ -183,6 +232,9 @@ export function renderMainMenu(record: LearningRecord, handlers: MainMenuHandler
   section.querySelector('[data-action="start"]')?.addEventListener('click', handlers.onStart);
   section.querySelector('[data-action="beach"]')?.addEventListener('click', handlers.onBeach);
   section.querySelector('[data-action="jungle"]')?.addEventListener('click', handlers.onJungle);
+  section.querySelector('[data-action="ocean"]')?.addEventListener('click', handlers.onOcean);
+  section.querySelector('[data-action="star-exchange"]')?.addEventListener('click', handlers.onStarExchange);
+  section.querySelector('[data-action="beast-exchange"]')?.addEventListener('click', handlers.onBeastExchange);
   section.querySelector('[data-action="level"]')?.addEventListener('click', handlers.onLevelSelect);
   section.querySelector('[data-action="practice"]')?.addEventListener('click', handlers.onPractice);
   section.querySelector('[data-action="report"]')?.addEventListener('click', handlers.onReport);

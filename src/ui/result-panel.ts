@@ -43,6 +43,7 @@ export function renderResultPanel(
   carrotPenalty = 0,
   beachMode = false,
   sceneActionLabel = '🏖️ 去沙滩挖宝',
+  starCap = 3,
 ): HTMLElement {
   const section = document.createElement('section');
   const worn = Object.values(outfit).filter(Boolean);
@@ -70,8 +71,8 @@ export function renderResultPanel(
         <h2>过关啦！</h2>
         <p>${stage > 0 ? `第 ${level} 级 · 第 ${stage} 关` : '专项练习'} 完成</p>
       </div>
-      <div class="result-stars" aria-label="获得 ${summary.stars} 颗星">
-        ${[0, 1, 2].map((index) => `<span class="result-star ${index < summary.stars ? 'is-earned' : ''}">${starSvg(index < summary.stars)}</span>`).join('')}
+      <div class="result-stars ${Math.max(starCap, summary.stars) > 3 ? 'is-many' : ''}" aria-label="获得 ${summary.stars} 颗星">
+        ${Array.from({ length: Math.max(starCap, summary.stars) }, (_, index) => `<span class="result-star ${index < summary.stars ? 'is-earned' : ''}" style="animation-delay:${(index * 0.08).toFixed(2)}s">${starSvg(index < summary.stars)}</span>`).join('')}
       </div>
       <div class="result-reward">
         <span class="reward-coins">${coinSvg()}<strong>+${summary.coinsEarned}</strong><small>金币</small></span>

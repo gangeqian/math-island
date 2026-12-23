@@ -327,6 +327,7 @@ export function generateJungleQuestions(
   levelId: number,
   rng: RandomSource = defaultRandom,
   lowAgeMode = true,
+  questionCount = QUESTIONS_PER_JUNGLE_LEVEL,
 ): Question[] {
   const config = jungleLevel(levelId);
   const highLevel = levelId >= 31;
@@ -348,9 +349,9 @@ export function generateJungleQuestions(
     }
     if (chosen) result.push(chosen);
   });
-  while (result.length < QUESTIONS_PER_JUNGLE_LEVEL) {
+  while (result.length < questionCount) {
     const index = result.length;
-    const candidate = generateOne(levelId, index, blueprints[index] ?? config.blueprints[index], rng);
+    const candidate = generateOne(levelId, index, blueprints[index % blueprints.length] ?? config.blueprints[index % config.blueprints.length], rng);
     if (candidate) result.push(candidate);
   }
   return result;

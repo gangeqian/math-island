@@ -34,21 +34,21 @@ import {
 const rng = () => new SeededRandom(20261127);
 
 describe('兔子造型', () => {
-  it('五款基本造型开局全解锁，八款小动物造型需购买', () => {
-    expect(RABBIT_STYLES).toHaveLength(13);
+  it('五款基本造型开局全解锁，九款小动物造型需购买', () => {
+    expect(RABBIT_STYLES).toHaveLength(14);
     expect(BASIC_STYLE_IDS).toEqual(['snow', 'cream', 'tea', 'gray', 'milk']);
     expect(RABBIT_STYLES.filter((style) => style.basic)).toHaveLength(5);
-    expect(RABBIT_STYLES.filter((style) => !style.basic)).toHaveLength(8);
+    expect(RABBIT_STYLES.filter((style) => !style.basic)).toHaveLength(9);
     const names = BASIC_STYLE_IDS.map((id) => styleById(id).name);
     expect(names).toEqual(['白雪垂耳', '奶油圆耳', '茶色长耳', '灰色小绒', '奶茶斑点']);
   });
 
-  it('购买造型价格阶梯递增，拉布布与爱心萌可并列最高档位', () => {
+  it('购买造型价格阶梯递增，小恐龙为最高档位', () => {
     const paid = RABBIT_STYLES.filter((style) => !style.basic);
     const coins = paid.map((style) => style.priceCoins);
     const carrots = paid.map((style) => style.priceCarrots);
-    expect(coins).toEqual([400, 750, 1250, 1750, 2500, 4000, 4000, 4000]);
-    expect(carrots).toEqual([80, 130, 220, 300, 440, 750, 750, 750]);
+    expect(coins).toEqual([400, 750, 1250, 1750, 2500, 4000, 4000, 4000, 5000]);
+    expect(carrots).toEqual([80, 130, 220, 300, 440, 750, 750, 750, 900]);
     for (let i = 1; i < 6; i += 1) {
       expect(coins[i]).toBeGreaterThan(coins[i - 1]);
       expect(carrots[i]).toBeGreaterThan(carrots[i - 1]);
@@ -57,6 +57,8 @@ describe('兔子造型', () => {
     expect(styleById('labubu').priceCarrots).toBe(750);
     expect(styleById('mengke').priceCoins).toBe(4000);
     expect(styleById('mengke').priceCarrots).toBe(750);
+    expect(styleById('dino').priceCoins).toBe(5000);
+    expect(styleById('dino').priceCarrots).toBe(900);
   });
 
   it('拉布布渲染长尖耳、大牙与标志性大头', () => {
@@ -80,6 +82,17 @@ describe('兔子造型', () => {
     expect(mengke).toContain('#FF5C8A'); // 额头爱心
     expect(mengke).toContain('#FFC9DD'); // 粉色发色
     expect(snow).not.toContain('mengke-hair');
+  });
+
+  it('小恐龙渲染背鳍骨板、尖牙与绿色本体', () => {
+    const dino = rabbitSvg('idle', {}, 'dino');
+    const snow = rabbitSvg('idle', {}, 'snow');
+    expect(dino).toContain('class="dino-back"');
+    expect(dino).toContain('class="face-feature dino-face"');
+    expect(dino).toContain('#7CC86B'); // 绿色本体
+    expect(dino).not.toContain('M63 80 Q70 86'); // 跳过默认小鼻子
+    expect(snow).not.toContain('dino-back');
+    expect(snow).not.toContain('dino-face');
   });
 
   it('基本款恒可用，购买款买前锁定、买后解锁', () => {
@@ -367,5 +380,22 @@ describe('动物朋友', () => {
     const a = pickCheeringAnimals(unlocked, 3, new SeededRandom(1)).join(',');
     const b = pickCheeringAnimals(unlocked, 3, new SeededRandom(999)).join(',');
     expect(a).not.toBe(b);
+  });
+});
+
+describe('探险小女孩造型与三场景主角', () => {
+  it('探险小女孩是第 14 款免费造型，开局即解锁', () => {
+    const girl = styleById('girl');
+    expect(girl.id).toBe('girl');
+    expect(girl.basic).toBe(true);
+    expect(isBasicStyle('girl')).toBe(true);
+    const record = createEmptyRecord();
+    expect(isStyleUnlocked(record, 'girl')).toBe(true);
+  });
+
+  it('rabbitSvg 在 girl 造型下渲染小女孩 SVG', () => {
+    const svg = rabbitSvg('happy', {}, 'girl', null);
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('girl-svg');
   });
 });

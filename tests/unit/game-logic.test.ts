@@ -122,13 +122,13 @@ describe('游戏状态机', () => {
 });
 
 describe('金币与星星奖励', () => {
-  it('首次答对五题的奖励为 20 金币和 3 星', () => {
+  it('首次答对五题的奖励为 20 金币和 4 星（难度 4 满星 4）', () => {
     const record = createEmptyRecord();
     const attempts = Array.from({ length: 5 }, () => makeAttempt(true));
     const summary = summarizeLevel(record, 4, 1, attempts, 'c1', 0, 5);
     expect(summary.firstCompletion).toBe(true);
     expect(summary.coinsEarned).toBe(20);
-    expect(summary.stars).toBe(3);
+    expect(summary.stars).toBe(4);
     expect(summary.accuracy).toBe(100);
   });
 
@@ -143,14 +143,23 @@ describe('金币与星星奖励', () => {
     expect(record.totalCoins).toBe(5);
   });
 
-  it('星星按 90% 三星、70% 二星、其余一星', () => {
+  it('星星按 90% 满星、70% 七成星、其余一星', () => {
     const record = createEmptyRecord();
+    // 难度 4、5 题满星 4
     const five = Array.from({ length: 5 }, () => makeAttempt(true));
-    expect(summarizeLevel(record, 4, 1, five, 's3', 0, 5).stars).toBe(3);
+    expect(summarizeLevel(record, 4, 1, five, 's3', 0, 5).stars).toBe(4);
     const fourOfFive = [...Array.from({ length: 4 }, () => makeAttempt(true)), makeAttempt(false, 1)];
-    expect(summarizeLevel(record, 4, 1, fourOfFive, 's2', 0, 5).stars).toBe(2);
+    expect(summarizeLevel(record, 4, 1, fourOfFive, 's2', 0, 5).stars).toBe(3);
     const twoOfFive = [...Array.from({ length: 2 }, () => makeAttempt(true)), ...Array.from({ length: 3 }, () => makeAttempt(false, 1))];
     expect(summarizeLevel(record, 4, 1, twoOfFive, 's1', 0, 5).stars).toBe(1);
+  });
+
+  it('同一难度下题量越多满星越多', () => {
+    const record = createEmptyRecord();
+    const five = Array.from({ length: 5 }, () => makeAttempt(true));
+    const ten = Array.from({ length: 10 }, () => makeAttempt(true));
+    expect(summarizeLevel(record, 4, 1, five, 't5', 0, 5).stars).toBe(4);
+    expect(summarizeLevel(record, 4, 1, ten, 't10', 0, 10).stars).toBe(5);
   });
 });
 
@@ -461,7 +470,7 @@ describe('饰品选择与穿戴', () => {
 describe('本地存档与迁移', () => {
   it('新存档版本号为 V1.8', () => {
     expect(createEmptyRecord().version).toBe(SAVE_VERSION);
-    expect(SAVE_VERSION).toBe(12);
+    expect(SAVE_VERSION).toBe(14);
   });
 
   it('倒计时默认关闭，开启状态可被存档持久化', () => {
@@ -528,7 +537,7 @@ describe('本地存档与迁移', () => {
     }];
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(12);
+    expect(loaded.version).toBe(14);
     expect(loaded.totalCarrots).toBe(250);
     expect(loaded.openedChests).toBe(2);
     expect(loaded.outfit.hat?.colorName).toBe('蜜桃粉');
@@ -557,7 +566,7 @@ describe('本地存档与迁移', () => {
     delete (legacy as Partial<typeof legacy>).eatenFruitCount;
     store.set('number-adventure-save', JSON.stringify(legacy));
     const loaded = loadRecord();
-    expect(loaded.version).toBe(12);
+    expect(loaded.version).toBe(14);
     expect(loaded.totalCoins).toBe(320);
     expect(loaded.totalCarrots).toBe(180);
     expect(loaded.rabbitStyle).toBe('snow');

@@ -9,7 +9,7 @@ export type Operator = '+' | '-' | '×' | '÷';
 export type RabbitStyle =
   | 'snow' | 'cream' | 'tea' | 'gray' | 'milk'
   | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn'
-  | 'labubu' | 'mengke' | 'explorer';
+  | 'labubu' | 'mengke' | 'dino' | 'explorer' | 'girl';
 
 /** 购买造型时使用的货币 */
 export type PurchaseCurrency = 'coins' | 'carrots';
@@ -24,7 +24,8 @@ export type AnimalId = 'bear' | 'fox' | 'deer' | 'squirrel' | 'rabbit' | 'frog' 
 export type AccessorySlot =
   | 'hat' | 'clothes' | 'pants' | 'skirt' | 'shoes'
   | 'bowtie' | 'glasses' | 'backpack'
-  | 'crown' | 'necklace' | 'hairpin' | 'handbag' | 'braid';
+  | 'crown' | 'necklace' | 'hairpin' | 'handbag' | 'braid'
+  | 'headband' | 'scarf' | 'gloves';
 
 /** 速度档：相对本难度阈值分为从容、普通、快速三档 */
 export type SpeedTier = 'relaxed' | 'normal' | 'fast';
@@ -108,7 +109,11 @@ export type KnowledgePoint =
   // 丛林探险新增知识点：与前面共存，旧档迁移时自动补 0
   | 'jungleCompare' | 'jungleSequence' | 'jungleWord' | 'jungleFill'
   | 'jungleLogic' | 'jungleMultiStep' | 'jungleChainMix' | 'jungleMulConcept'
-  | 'jungleAverage' | 'jungleDivision';
+  | 'jungleAverage' | 'jungleDivision'
+  // 海底探险新增知识点：与前面共存，旧档迁移时自动补 0
+  | 'oceanCompare' | 'oceanSequence' | 'oceanWord' | 'oceanFill'
+  | 'oceanLogic' | 'oceanMultiStep' | 'oceanChainMix' | 'oceanMulConcept'
+  | 'oceanAverage' | 'oceanDivision';
 
 export type HintVisualType = 'objects' | 'tenFrame' | 'decompose' | 'chain';
 
@@ -153,7 +158,7 @@ export interface Question {
   /** 题目蓝图标识，便于校验与去重 */
   blueprintId?: string;
   /** 题目所属场景，缺省为数字过河 */
-  scene?: 'river' | 'beach' | 'jungle';
+  scene?: 'river' | 'beach' | 'jungle' | 'ocean';
 }
 
 export interface RandomSource {
@@ -247,7 +252,16 @@ export interface LearningRecord {
   completedLevels: string[];
   bestStars: Record<string, number>;
   currentDifficulty: DifficultyLevel;
+  /** 数字过河每关题量，5 或 10 */
   questionCount: 5 | 10;
+  /** 沙滩挖宝每关题量，10 或 20；旧档缺失按 10 处理 */
+  beachQuestionCount: 10 | 20;
+  /** 丛林探险每关题量，10 或 20；旧档缺失按 10 处理 */
+  jungleQuestionCount: 10 | 20;
+  /** 海底探险每关题量，10 或 20；旧档缺失按 10 处理 */
+  oceanQuestionCount: 10 | 20;
+  /** 星星余额：通关按评星累积，可在星星商店兑换超级惊喜 */
+  starBalance: number;
   /** 是否开启每题倒计时，默认关闭；关闭后不限时也不会触发超时惩罚 */
   timerEnabled: boolean;
   soundEnabled: boolean;
@@ -270,4 +284,6 @@ export interface LearningRecord {
   beachProgress?: import('../games/beach-treasure/types').BeachProgress;
   /** 丛林探险进度：第三场景独立命名空间，旧存档缺字段时自动补默认值 */
   jungleProgress?: import('../games/jungle-adventure/types').JungleProgress;
+  /** 海底探险进度：第四场景独立命名空间，旧存档缺字段时自动补默认值 */
+  oceanProgress?: import('../games/ocean-adventure/types').OceanProgress;
 }

@@ -259,6 +259,16 @@ export function getKnowledgeLabel(point: KnowledgePoint): string {
     jungleMulConcept: '丛林乘法概念',
     jungleAverage: '丛林平均分',
     jungleDivision: '丛林除法入门',
+    oceanCompare: '海底数字比大小',
+    oceanSequence: '海底数字规律',
+    oceanWord: '海底情境应用题',
+    oceanFill: '海底算式填空',
+    oceanLogic: '海底逻辑推理',
+    oceanMultiStep: '海底多步综合',
+    oceanChainMix: '海底三数加减混合',
+    oceanMulConcept: '海底乘法概念',
+    oceanAverage: '海底平均分',
+    oceanDivision: '海底除法入门',
   };
   return labels[point];
 }

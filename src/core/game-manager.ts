@@ -24,6 +24,7 @@ import {
   regionUnlocked,
 } from '../games/beach-treasure/progress';
 import {
+  beachStarCap,
   commitBeachLevelCompletion,
   type BeachCompletionResult,
 } from '../games/beach-treasure/rewardEngine';
@@ -35,11 +36,23 @@ import { renderBeachCollection } from '../ui/beach-collection';
 import { generateJungleQuestions } from '../games/jungle-adventure/questionGenerator';
 import { jungleLevel, regionOfLevel as jungleRegionOfLevel } from '../games/jungle-adventure/jungleLevels';
 import { ensureJungleProgress, regionUnlocked as jungleRegionUnlocked } from '../games/jungle-adventure/progress';
-import { commitJungleLevelCompletion } from '../games/jungle-adventure/rewardEngine';
+import { commitJungleLevelCompletion, jungleStarCap } from '../games/jungle-adventure/rewardEngine';
+import { starCap } from '../services/star-reward';
 import type { JungleCompletionResult } from '../games/jungle-adventure/types';
-import { commitExploration, pendingExplorationResult, reserveExploration } from '../games/jungle-adventure/explorationEngine';
+import { commitExploration, exchangeMythicBeast, exchangeSuperSurprise, pendingExplorationResult, reserveExploration } from '../games/jungle-adventure/explorationEngine';
 import { renderJungleHub, renderJungleLevels } from '../ui/jungle-hub';
 import { renderJungleExplore, renderJungleReveal, renderJungleCollection, renderJungleJournal } from '../ui/jungle-explore';
+// —— 海底探险 ——
+import { generateOceanQuestions } from '../games/ocean-adventure/questionGenerator';
+import { oceanLevel, regionOfLevel as oceanRegionOfLevel } from '../games/ocean-adventure/oceanLevels';
+import { ensureOceanProgress, regionUnlocked as oceanRegionUnlocked } from '../games/ocean-adventure/progress';
+import { commitOceanLevelCompletion, oceanStarCap } from '../games/ocean-adventure/rewardEngine';
+import type { OceanCompletionResult, OceanExplorationResult } from '../games/ocean-adventure/types';
+import {
+  commitDive, exchangeWithShells, pendingDiveResult, reserveDive,
+} from '../games/ocean-adventure/explorationEngine';
+import { renderOceanHub, renderOceanLevels } from '../ui/ocean-hub';
+import { renderOceanDive, renderOceanReveal, renderOceanCollection, renderOceanExchange } from '../ui/ocean-explore';
 import { renderMainMenu, updateMenuCarrots, updateMenuCoins } from '../ui/main-menu';
 import { renderLevelSelect } from '../ui/level-select';
 import { QuestionPanel } from '../ui/question-panel';
@@ -100,6 +113,7 @@ import {
   buyAndEatFruit,
   buyStyle,
   registerCorrectStreak,
+  restoreNaturalTint,
   streakThresholdFor,
   visibleCheeringAnimals,
 } from '../services/customization';
@@ -165,6 +179,10 @@ export class GameManager {
   private selectedSpot: string | null = null;
   private exploring = false;
   private jungleCompletion: JungleCompletionResult | null = null;
+  // —— 海底探险状态 ——
+  private oceanLevelId: number | null = null;
+  private oceanRegion = 1;
+  private oceanCompletion: OceanCompletionResult | null = null;
   private panel: QuestionPanel | null = null;
   private gameView: HTMLElement | null = null;
   private pauseOverlay: HTMLElement | null = null;
@@ -335,6 +353,9 @@ export class GameManager {
       onLevelSelect: () => this.showLevelSelect(),
       onBeach: () => this.showBeachHub(),
       onJungle: () => this.showJungleHub(),
+      onOcean: () => this.showOceanHub(),
+      onStarExchange: () => this.handleStarExchange('menu'),
+      onBeastExchange: () => this.handleBeastExchange('menu'),
       onPractice: () => this.showPracticeSelect(),
       onReport: () => this.showReport(),
       onToggleSound: () => this.toggleSound(),
@@ -393,6 +414,11 @@ export class GameManager {
     this.render(renderBeachLevels(this.record, region, {
       onPick: (levelId) => this.startBeachLevel(levelId),
       onBack: () => this.showBeachHub(),
+      onQuestionCount: (count) => {
+        this.record.beachQuestionCount = count;
+        this.persistRecord();
+        this.showBeachLevels(region);
+      },
     }));
   }
 
@@ -525,8 +551,44 @@ export class GameManager {
       onJournal: () => this.showJungleJournal(),
       onHome: () => this.showMenu(),
       onToggleLowAge: () => this.toggleJungleLowAge(),
+      onStarExchange: () => this.handleStarExchange(),
+      onBeastExchange: () => this.handleBeastExchange(),
     });
     this.render(view);
+  }
+
+  private handleStarExchange(from: 'menu' | 'jungle' = 'jungle'): void {
+    const result = exchangeSuperSurprise(this.record, this.jungleRegion, defaultRandom);
+    if (!result) return;
+    this.persistRecord();
+    this.updateCoins();
+    this.audio.play('chest');
+    const back = from === 'menu' ? () => this.showMenu() : () => this.showJungleHub();
+    this.root.appendChild(renderJungleReveal(result, {
+      onContinue: () => {
+        this.root.querySelector('.jungle-reveal')?.remove();
+        back();
+      },
+      onHome: () => this.showMenu(),
+    }));
+    if (result.unlockedRewards.length > 0) this.audio.play('win');
+  }
+
+  private handleBeastExchange(from: 'menu' | 'jungle' = 'jungle'): void {
+    const result = exchangeMythicBeast(this.record, defaultRandom);
+    if (!result) return;
+    this.persistRecord();
+    this.updateCoins();
+    this.audio.play('chest');
+    const back = from === 'menu' ? () => this.showMenu() : () => this.showJungleHub();
+    this.root.appendChild(renderJungleReveal(result, {
+      onContinue: () => {
+        this.root.querySelector('.jungle-reveal')?.remove();
+        back();
+      },
+      onHome: () => this.showMenu(),
+    }));
+    this.audio.play('win');
   }
 
   private toggleJungleLowAge(): void {
@@ -552,6 +614,11 @@ export class GameManager {
     this.render(renderJungleLevels(this.record, region, {
       onPick: (levelId) => this.startJungleLevel(levelId),
       onBack: () => this.showJungleHub(),
+      onQuestionCount: (count) => {
+        this.record.jungleQuestionCount = count;
+        this.persistRecord();
+        this.showJungleLevels(region);
+      },
     }));
   }
 
@@ -674,6 +741,163 @@ export class GameManager {
     this.render(renderJungleJournal(this.record, () => this.showJungleHub()));
   }
 
+  // ——————————————— 海底探险 ———————————————
+
+  showOceanHub(): void {
+    if (!this.machine.transition('OCEAN_HUB')) return;
+    trackPage('/ocean');
+    this.disposeScene();
+    const view = renderOceanHub(this.record, {
+      onLevels: (region) => this.showOceanLevels(region),
+      onDive: (region) => this.handleOceanDive(region),
+      onQuickDive: () => this.handleOceanDive(this.oceanRegion),
+      onCollection: () => this.showOceanCollection(),
+      onExchange: () => this.showOceanExchange(),
+      onHome: () => this.showMenu(),
+      onToggleLowAge: () => this.toggleOceanLowAge(),
+    });
+    this.render(view);
+  }
+
+  private toggleOceanLowAge(): void {
+    const progress = ensureOceanProgress(this.record);
+    progress.lowAgeMode = !progress.lowAgeMode;
+    this.persistRecord();
+    this.showOceanHub();
+  }
+
+  private handleOceanDive(region: number): void {
+    const progress = ensureOceanProgress(this.record);
+    if (progress.diveTokens <= 0 && !progress.pendingDive) {
+      this.showOceanLevels(region);
+      return;
+    }
+    this.showOceanDive(region);
+  }
+
+  private showOceanLevels(region: number): void {
+    if (!this.machine.transition('OCEAN_LEVELS')) return;
+    this.oceanRegion = region;
+    this.render(renderOceanLevels(this.record, region, {
+      onPick: (levelId) => this.startOceanLevel(levelId),
+      onBack: () => this.showOceanHub(),
+      onQuestionCount: (count) => {
+        this.record.oceanQuestionCount = count;
+        this.persistRecord();
+        this.showOceanLevels(region);
+      },
+    }));
+  }
+
+  private startOceanLevel(levelId: number): void {
+    const config = oceanLevel(levelId);
+    if (!oceanRegionUnlocked(ensureOceanProgress(this.record), config.region)) return;
+    this.audio.play('click');
+    this.startSession(config.mappedDifficulty, levelId, 5, null, 'ocean', levelId);
+  }
+
+  private showOceanDive(region: number): void {
+    if (!this.machine.transition('OCEAN_DIVE')) return;
+    this.disposeScene();
+    this.oceanRegion = region;
+    this.renderOceanDiveView();
+    if (ensureOceanProgress(this.record).pendingDive) {
+      this.machine.schedule(() => this.revealPendingDive(), this.reducedMotion ? 80 : 400);
+    }
+  }
+
+  private renderOceanDiveView(): void {
+    this.render(renderOceanDive(this.record, this.oceanRegion, {
+      onSpot: (spot) => this.confirmDive(spot),
+      onBack: () => this.showOceanHub(),
+      onCollection: () => this.showOceanCollection(),
+      onHome: () => this.showMenu(),
+    }));
+  }
+
+  private confirmDive(spotId: string): void {
+    const pending = reserveDive(this.record, spotId);
+    if (!pending) {
+      this.renderOceanDiveView();
+      return;
+    }
+    this.persistRecord();
+    this.updateCoins();
+    this.audio.play('jump');
+    if (!this.machine.transition('DIVING')) return;
+    this.renderOceanDiveView();
+    this.machine.schedule(() => this.finishDiveAnimation(), this.reducedMotion ? 220 : 950);
+  }
+
+  private finishDiveAnimation(): void {
+    if (this.machine.state !== 'DIVING') return;
+    const result = commitDive(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    this.bus.emit('carrotsChanged', this.record.totalCarrots);
+    if (!result) {
+      this.showOceanDive(this.oceanRegion);
+      return;
+    }
+    this.audio.play('chest');
+    if (!this.machine.transition('DIVE_REVEAL')) return;
+    this.renderOceanDiveView();
+    this.root.appendChild(this.oceanRevealOverlay(result, () => this.continueDive()));
+    if (result.unlockedRewards.length > 0) this.audio.play('win');
+  }
+
+  private revealPendingDive(): void {
+    if (this.machine.state !== 'OCEAN_DIVE') return;
+    if (!pendingDiveResult(this.record)) return;
+    const result = commitDive(this.record);
+    this.persistRecord();
+    this.updateCoins();
+    if (!result || !this.machine.transition('DIVE_REVEAL')) return;
+    this.renderOceanDiveView();
+    this.root.appendChild(this.oceanRevealOverlay(result, () => this.continueDive()));
+  }
+
+  private oceanRevealOverlay(result: OceanExplorationResult, onContinue: () => void): HTMLElement {
+    return renderOceanReveal(result, {
+      onContinue,
+      onHome: () => this.showMenu(),
+    });
+  }
+
+  private continueDive(): void {
+    this.root.querySelector('.ocean-reveal')?.remove();
+    this.showOceanDive(this.oceanRegion);
+  }
+
+  private showOceanCollection(): void {
+    if (!this.machine.transition('OCEAN_COLLECTION')) return;
+    this.render(renderOceanCollection(this.record, {
+      onBack: () => this.showOceanHub(),
+    }));
+  }
+
+  private showOceanExchange(): void {
+    if (!this.machine.transition('OCEAN_EXCHANGE')) return;
+    this.render(renderOceanExchange(this.record, {
+      onExchange: (treasureId) => this.handleShellExchange(treasureId),
+      onBack: () => this.showOceanHub(),
+    }));
+  }
+
+  private handleShellExchange(treasureId: string): void {
+    const result = exchangeWithShells(this.record, treasureId, defaultRandom);
+    if (!result) return;
+    this.persistRecord();
+    this.updateCoins();
+    this.audio.play('chest');
+    this.showOceanExchange();
+    this.root.appendChild(this.oceanRevealOverlay(result, () => {
+      this.root.querySelector('.ocean-reveal')?.remove();
+      this.showOceanHub();
+    }));
+    if (result.unlockedRewards.length > 0) this.audio.play('win');
+  }
+
   /** 保存存档到文件：下载 txt 并记录备份指纹 */
   private backupToFile(): void {
     downloadSaveFile(encodeSaveCode(this.record), todayStamp());
@@ -792,6 +1016,7 @@ export class GameManager {
     return renderFruitShop(this.record, {
       onBack: () => this.showMenu(),
       onBuy: (fruit: FruitId) => this.buyFruit(fruit),
+      onRestore: () => this.restoreNatural(),
     });
   }
 
@@ -809,7 +1034,20 @@ export class GameManager {
         if (!this.machine.transition('FRUIT_SHOP')) return;
         this.render(this.buildFruitShop());
       },
+      onRestore: () => this.restoreNatural(),
     }));
+  }
+
+  /** 返回本真：清除水果染色，让兔子恢复原本毛色，金币与图鉴等进度保留 */
+  private restoreNatural(): void {
+    if (this.record.rabbitTint === null) return;
+    restoreNaturalTint(this.record);
+    this.persistRecord();
+    this.audio.play('click');
+    trackEvent('shop', 'restore_tint');
+    // 吃水果页与水果铺都回到铺子；transition 对同状态会自动放行
+    if (!this.machine.transition('FRUIT_SHOP')) return;
+    this.render(this.buildFruitShop());
   }
 
   showLevelSelect(): void {
@@ -947,8 +1185,10 @@ export class GameManager {
     this.sceneId = scene;
     this.beachLevelId = scene === 'beach' ? beachLevelId : null;
     this.jungleLevelId = scene === 'jungle' ? beachLevelId : null;
+    this.oceanLevelId = scene === 'ocean' ? beachLevelId : null;
     this.beachCompletion = null;
     this.jungleCompletion = null;
+    this.oceanCompletion = null;
     this.selectedLevel = level;
     this.stage = stage;
     this.practicePoint = practicePoint;
@@ -957,12 +1197,14 @@ export class GameManager {
     this.persistRecord();
 
     this.questions = scene === 'jungle' && this.jungleLevelId
-      ? generateJungleQuestions(this.jungleLevelId, defaultRandom, ensureJungleProgress(this.record).lowAgeMode)
-      : scene === 'beach' && beachLevelId
-        ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode)
-        : practicePoint
-          ? generatePracticeQuestions(practicePoint, count)
-          : generateQuestions(level, { count, alternateAddSub: true });
+      ? generateJungleQuestions(this.jungleLevelId, defaultRandom, ensureJungleProgress(this.record).lowAgeMode, this.record.jungleQuestionCount)
+      : scene === 'ocean' && this.oceanLevelId
+        ? generateOceanQuestions(this.oceanLevelId, defaultRandom, ensureOceanProgress(this.record).lowAgeMode, this.record.oceanQuestionCount)
+        : scene === 'beach' && beachLevelId
+          ? generateBeachQuestions(beachLevelId, defaultRandom, ensureBeachProgress(this.record).lowAgeMode, this.record.beachQuestionCount)
+          : practicePoint
+            ? generatePracticeQuestions(practicePoint, count)
+            : generateQuestions(level, { count, alternateAddSub: true });
     this.questionIndex = 0;
     this.attempts = [];
     this.wrongCountCurrent = 0;
@@ -991,9 +1233,11 @@ export class GameManager {
     view.className = 'page page-game';
     const label = this.sceneId === 'jungle'
       ? `丛林探险 · 第 ${this.jungleLevelId} 关`
-      : this.sceneId === 'beach'
-        ? `沙滩挖宝 · 第 ${this.beachLevelId} 关`
-        : this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
+      : this.sceneId === 'ocean'
+        ? `海底探险 · 第 ${this.oceanLevelId} 关`
+        : this.sceneId === 'beach'
+          ? `沙滩挖宝 · 第 ${this.beachLevelId} 关`
+          : this.practicePoint ? '专项练习' : `第 ${this.selectedLevel} 级 · 第 ${this.stage} 关`;
     view.innerHTML = `
       <header class="game-header safe-top">
         <button class="back-btn" type="button" data-action="home">← 主页</button>
@@ -1282,8 +1526,9 @@ export class GameManager {
     };
     this.attempts.push(attempt);
     applyAttempt(this.record, attempt);
-    // 沙滩金币在通关时按区域一次性发放，不按题发放；过河保持每题 3 枚不变
-    if (!this.currentQuestionTimedOut && this.sceneId !== 'beach') {
+    // 三个场景统一：答对一题就发 3 枚金币，超时题不发。
+    // 沙滩与丛林此前一个在通关时一次性发、一个按题发，导致结算页显示 0 或金额对不上，这里统一为按题发放。
+    if (!this.currentQuestionTimedOut) {
       this.record.totalCoins += COINS_PER_QUESTION;
       this.roundCoinsEarned += COINS_PER_QUESTION;
       this.flyCoin(button);
@@ -1365,7 +1610,24 @@ export class GameManager {
       defaultRandom,
       0, // 沙滩/丛林不因答错扣金币或胡萝卜
     ).count;
-    if (this.sceneId === 'jungle' && this.jungleLevelId !== null) {
+    if (this.sceneId === 'ocean' && this.oceanLevelId !== null) {
+      this.oceanCompletion = commitOceanLevelCompletion(
+        this.record,
+        this.oceanLevelId,
+        this.challengeId,
+        sceneFirstTry,
+        sceneCarrots,
+        this.sessionActiveAnswerMs,
+        this.sessionSubmissionCount,
+        this.questions.length,
+      );
+      if (this.oceanCompletion.tokenGranted) this.record.starBalance += this.oceanCompletion.stars;
+      summary.stars = this.oceanCompletion.stars;
+      summary.coinsEarned = this.roundCoinsEarned + (this.oceanCompletion.applied ? this.oceanCompletion.coins : 0);
+      summary.firstCompletion = this.oceanCompletion.applied;
+      summary.coinPenalty = 0;
+      summary.carrots.wrongPenalty = 0;
+    } else if (this.sceneId === 'jungle' && this.jungleLevelId !== null) {
       this.jungleCompletion = commitJungleLevelCompletion(
         this.record,
         this.jungleLevelId,
@@ -1374,9 +1636,13 @@ export class GameManager {
         sceneCarrots,
         this.sessionActiveAnswerMs,
         this.sessionSubmissionCount,
+        this.questions.length,
       );
+      if (this.jungleCompletion.tokenGranted) this.record.starBalance += this.jungleCompletion.stars;
       summary.stars = this.jungleCompletion.stars;
-      summary.coinsEarned = this.jungleCompletion.applied ? this.jungleCompletion.coins : 0;
+      // 答题金币每题实时发放并计入 roundCoinsEarned，通关奖励 coins 只在首通发放。
+      // 结算页显示本关真实入账总额，重复挑战也有答题金币，不再显示 0。
+      summary.coinsEarned = this.roundCoinsEarned + (this.jungleCompletion.applied ? this.jungleCompletion.coins : 0);
       summary.firstCompletion = this.jungleCompletion.applied;
       summary.coinPenalty = 0;
       summary.carrots.wrongPenalty = 0;
@@ -1389,9 +1655,12 @@ export class GameManager {
         sceneCarrots,
         this.sessionActiveAnswerMs,
         this.sessionSubmissionCount,
+        this.questions.length,
       );
+      if (this.beachCompletion.digTokenGranted) this.record.starBalance += this.beachCompletion.stars;
       summary.stars = this.beachCompletion.stars;
-      summary.coinsEarned = this.beachCompletion.applied ? this.beachCompletion.coins : 0;
+      // 与丛林一致：答题金币 + 首通奖励，重复挑战不再显示 0
+      summary.coinsEarned = this.roundCoinsEarned + (this.beachCompletion.applied ? this.beachCompletion.coins : 0);
       summary.firstCompletion = this.beachCompletion.applied;
       summary.coinPenalty = 0;
       summary.carrots.wrongPenalty = 0;
@@ -1429,6 +1698,52 @@ export class GameManager {
     this.lastDurationMs = durationMs;
     const canNext = this.practicePoint !== null || (this.stage > 0 && this.stage < LEVELS_PER_DIFFICULTY);
     const wrongCount = this.levelWrongTotal;
+
+    if (this.sceneId === 'ocean' && this.oceanLevelId !== null) {
+      const levelId = this.oceanLevelId;
+      const region = oceanRegionOfLevel(levelId);
+      const nextLevel = levelId < 50 ? levelId + 1 : null;
+      this.render(renderResultPanel(
+        this.selectedLevel,
+        this.stage,
+        summary,
+        this.attempts.length,
+        wrongCount,
+        durationMs,
+        nextLevel !== null,
+        {
+          onNext: () => {
+            this.audio.play('click');
+            if (nextLevel !== null) this.startOceanLevel(nextLevel);
+            else this.showOceanHub();
+          },
+          onRetry: () => {
+            this.audio.play('click');
+            this.startOceanLevel(levelId);
+          },
+          onHome: () => this.showMenu(),
+          onOpenChest: () => this.openChest('result'),
+          onBeachDig: () => this.handleOceanDive(region),
+        },
+        undefined,
+        this.record.totalCarrots,
+        this.newChestsThisLevel,
+        pendingChestCount(this.record.totalCarrots),
+        this.record.outfit,
+        this.newAnimalThisLevel,
+        this.record.correctStreak,
+        streakThresholdFor(this.selectedLevel),
+        this.timeoutCount,
+        this.coinsLostToTimeout,
+        summary.wrongAnswered,
+        0,
+        0,
+        true,
+        '🌊 去海底探险',
+        oceanStarCap(oceanLevel(levelId).mappedDifficulty, this.questions.length),
+      ));
+      return;
+    }
 
     if (this.sceneId === 'jungle' && this.jungleLevelId !== null) {
       const levelId = this.jungleLevelId;
@@ -1471,6 +1786,7 @@ export class GameManager {
         0,
         true,
         '🌴 去丛林探险',
+        jungleStarCap(jungleLevel(levelId).mappedDifficulty, this.questions.length),
       ));
       return;
     }
@@ -1515,6 +1831,8 @@ export class GameManager {
         0,
         0,
         true,
+        '🏖️ 去沙滩挖宝',
+        beachStarCap(beachLevel(levelId).mappedDifficulty, this.questions.length),
       ));
       return;
     }
@@ -1562,6 +1880,9 @@ export class GameManager {
       summary.wrongAnswered,
       summary.coinPenalty,
       summary.carrots.wrongPenalty,
+      false,
+      '🏖️ 去沙滩挖宝',
+      starCap(this.selectedLevel, this.questions.length),
     ));
   }
 

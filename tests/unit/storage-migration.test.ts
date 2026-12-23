@@ -226,7 +226,7 @@ describe('存档码搬迁', () => {
     const code = encodeSaveCode(record);
     const result = decodeSaveCode(code);
     // 解码结果字段完整，可直接用于存档
-    expect(result.record?.version).toBe(12);
+    expect(result.record?.version).toBe(14);
     expect(result.record?.questionCount).toBe(10);
     expect(result.record?.timerEnabled).toBe(false);
     expect(Array.isArray(result.record?.wrongBook)).toBe(true);
@@ -256,6 +256,6 @@ describe('存档码搬迁', () => {
     }
     // 旧知识点数据保留
     expect(migrated.knowledgeStats.add10).toEqual({ total: 3, firstTryCorrect: 2 });
-    expect(migrated.version).toBe(12);
+    expect(migrated.version).toBe(14);
   });
 });

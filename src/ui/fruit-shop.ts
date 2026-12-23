@@ -11,6 +11,7 @@ import {
 export interface FruitShopHandlers {
   onBack: () => void;
   onBuy: (fruit: FruitId) => void;
+  onRestore: () => void;
 }
 
 /** 水果铺：每种水果各自定价，最低 500 金币，吃掉点亮图鉴并把兔子染成水果色 */
@@ -31,6 +32,10 @@ export function renderFruitShop(record: LearningRecord, handlers: FruitShopHandl
       </button>`;
   }).join('');
   const nextNeed = fruitsToNextTitle(record.eatenFruitCount);
+  // 兔子被染成水果色时，给一个恢复原本毛色的入口
+  const restoreLine = record.rabbitTint
+    ? '<button class="btn btn-secondary shop-restore" type="button" data-action="restore">变回原来的样子</button>'
+    : '';
 
   section.innerHTML = `
     <header class="page-header">
@@ -46,10 +51,12 @@ export function renderFruitShop(record: LearningRecord, handlers: FruitShopHandl
       </div>
       <p class="fruit-shop-tip">${shortfall === 0 ? '选一种水果，让小兔子尝尝吧！价格越高的水果越漂亮。' : `最便宜的水果也要 ${MIN_FRUIT_PRICE} 金币，还差 ${shortfall} 个，通关答题就能攒金币哦。`}</p>
       <div class="fruit-grid">${cards}</div>
+      ${restoreLine}
     </div>
   `;
 
   section.querySelector('[data-action="back"]')?.addEventListener('click', handlers.onBack);
+  section.querySelector('[data-action="restore"]')?.addEventListener('click', handlers.onRestore);
   section.querySelectorAll<HTMLButtonElement>('.fruit-card').forEach((button) => {
     button.addEventListener('click', () => handlers.onBuy(button.dataset.fruit as FruitId));
   });

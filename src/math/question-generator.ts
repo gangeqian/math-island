@@ -164,6 +164,17 @@ const PRACTICE_LEVEL: Record<KnowledgePoint, DifficultyLevel> = {
   jungleMulConcept: 14,
   jungleAverage: 17,
   jungleDivision: 17,
+  // 海底新增知识点映射到最接近的既有难度
+  oceanCompare: 2,
+  oceanSequence: 7,
+  oceanWord: 8,
+  oceanFill: 9,
+  oceanLogic: 13,
+  oceanMultiStep: 20,
+  oceanChainMix: 20,
+  oceanMulConcept: 14,
+  oceanAverage: 17,
+  oceanDivision: 17,
 };
 
 export function generatePracticeQuestions(point: KnowledgePoint, count: number): Question[] {

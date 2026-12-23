@@ -21,6 +21,7 @@ export interface BeachHubHandlers {
 export interface BeachLevelHandlers {
   onPick: (levelId: number) => void;
   onBack: () => void;
+  onQuestionCount: (count: 10 | 20) => void;
 }
 
 export function renderBeachHub(record: LearningRecord, handlers: BeachHubHandlers): HTMLElement {
@@ -89,7 +90,12 @@ export function renderBeachLevels(
       <button class="back-btn" type="button" data-action="back">← 返回海滩</button>
       <h1>${BEACH_REGIONS[region - 1].name}</h1>
     </div>
-    <p>每关 5 道题，首次通关获得 1 次挖宝机会。</p>
+    <p>每关 ${record.beachQuestionCount} 道题，通关获得 1 次挖宝机会。答得越好，星星越多。</p>
+    <div class="question-count-picker" role="group" aria-label="每关题量">
+      <span class="question-count-label">每关题量</span>
+      <button class="count-option ${record.beachQuestionCount === 10 ? 'is-active' : ''}" type="button" data-count="10" aria-pressed="${record.beachQuestionCount === 10}">10 题</button>
+      <button class="count-option ${record.beachQuestionCount === 20 ? 'is-active' : ''}" type="button" data-count="20" aria-pressed="${record.beachQuestionCount === 20}">20 题</button>
+    </div>
     <div class="beach-level-grid">
       ${Array.from({ length: 10 }, (_, index) => {
         const id = first + index;
@@ -102,6 +108,9 @@ export function renderBeachLevels(
     </div>
   `;
   section.querySelector('[data-action="back"]')?.addEventListener('click', handlers.onBack);
+  section.querySelectorAll<HTMLButtonElement>('[data-count]').forEach((button) => {
+    button.addEventListener('click', () => handlers.onQuestionCount(Number(button.dataset.count) as 10 | 20));
+  });
   section.querySelectorAll<HTMLButtonElement>('[data-level]').forEach((button) => {
     button.addEventListener('click', () => handlers.onPick(Number(button.dataset.level)));
   });

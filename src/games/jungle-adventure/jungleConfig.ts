@@ -96,6 +96,13 @@ addTreasure('sphinxAmulet', '狮身护符', 'ancient', 'epic', 5, 120, 15, 'sphi
 addTreasure('royalScepter', '君王权杖', 'ancient', 'legendary', 5, 300, 30, 'royalScepter', '古代君王持有的权杖。');
 addTreasure('templeCoin', '神殿古币', 'ancient', 'common', 4, 20, 4, 'templeCoin', '刻着神殿图案的古老钱币。');
 
+// —— 上古神兽 4 件（神话档，仅星星商店兑换产出，不进普通探险池）——
+addTreasure('qilin', '祥瑞麒麟', 'ancient', 'mythic', 5, 800, 120, 'beastQilin', '踏火而来的瑞兽，浑身金光闪闪。');
+addTreasure('dragon', '腾云神龙', 'ancient', 'mythic', 5, 800, 120, 'beastDragon', '在云里翻腾的东方神龙，威风极了。');
+addTreasure('turtle', '玄武神龟', 'ancient', 'mythic', 5, 800, 120, 'beastTurtle', '背着一座小山的古老神龟，最会守宝物。');
+addTreasure('phoenix', '不死凤凰', 'ancient', 'mythic', 5, 800, 120, 'beastPhoenix', '浴火重生的神鸟，羽毛比彩虹还亮。');
+export const MYTHIC_BEAST_IDS = ['qilin', 'dragon', 'turtle', 'phoenix'];
+
 export const TREASURE_IDS = Object.keys(JUNGLE_TREASURES);
 export const TOTAL_JUNGLE_TREASURES = TREASURE_IDS.length;
 
@@ -105,6 +112,7 @@ export const RARITY_FALLBACK: Record<JungleRarity, string[]> = {
   rare: TREASURE_IDS.filter((id) => JUNGLE_TREASURES[id].rarity === 'rare'),
   epic: TREASURE_IDS.filter((id) => JUNGLE_TREASURES[id].rarity === 'epic'),
   legendary: TREASURE_IDS.filter((id) => JUNGLE_TREASURES[id].rarity === 'legendary'),
+  mythic: MYTHIC_BEAST_IDS,
 };
 
 /** 每个区域的宝物池：本区域宝物 + 全域高稀有兜底，保证每区域每稀有度都有货 */
@@ -128,15 +136,25 @@ export const REWARD_TYPE_ORDER: JungleRewardType[] = [
   'treasure', 'rareTreasure', 'animal', 'specialTreasure', 'coins',
 ];
 
-/** 宝物内部稀有度概率（宝物奖励阶段二次抽取） */
+/** 宝物内部稀有度概率（宝物奖励阶段二次抽取）。mythic 概率为 0，只能靠星星商店兑换。 */
 export const TREASURE_RARITY_PROBABILITIES: Record<JungleRarity, number> = {
-  common: 0.55, rare: 0.27, epic: 0.13, legendary: 0.05,
+  common: 0.48, rare: 0.26, epic: 0.17, legendary: 0.09, mythic: 0,
 };
-export const RARITY_ORDER: JungleRarity[] = ['common', 'rare', 'epic', 'legendary'];
+export const RARITY_ORDER: JungleRarity[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
 
-/** 保底阈值：连续 10 次未出史诗及以上，第 11 次至少史诗；连续 25 次未出传说，第 26 次必传说 */
-export const EPIC_PITY_THRESHOLD = 10;
-export const LEGENDARY_PITY_THRESHOLD = 25;
+/** 保底阈值：连续 8 次未出史诗及以上，第 9 次至少史诗；连续 20 次未出传说，第 21 次必传说 */
+export const EPIC_PITY_THRESHOLD = 8;
+export const LEGENDARY_PITY_THRESHOLD = 20;
+
+/** 星星商店：攒够星星兑换一次超级惊喜，必出史诗及以上宝物并附大额金币 */
+export const STAR_EXCHANGE_COST = 30;
+export const SUPER_SURPRISE_COINS: [number, number] = [200, 320];
+/** 超级惊喜抽取时的稀有度下限：史诗及以上 */
+export const SUPER_SURPRISE_MIN_RARITY_INDEX = 2;
+
+/** 星星商店第二档：上古神兽，价格更高，必得一只神兽并附超大额金币 */
+export const BEAST_EXCHANGE_COST = 80;
+export const BEAST_EXCHANGE_COINS: [number, number] = [800, 1200];
 
 /** 金币奖励区间 */
 export const COIN_REWARD: [number, number] = [20, 40];

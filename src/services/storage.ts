@@ -11,10 +11,11 @@ import { CARROTS_PER_CHEST } from './chest';
 import { ALL_STYLES, ANIMALS, FRUITS, MAX_CHEERING_ANIMALS, isBasicStyle } from './customization';
 import { createEmptyBeachProgress, sanitizeBeachProgress } from '../games/beach-treasure/progress';
 import { createEmptyJungleProgress, sanitizeJungleProgress } from '../games/jungle-adventure/progress';
+import { createEmptyOceanProgress, sanitizeOceanProgress } from '../games/ocean-adventure/progress';
 
 const STORAGE_KEY = 'number-adventure-save';
-/** V1.16.0 存档版本。新增简单三数四则知识点 mixSimple，迁移时补齐 knowledgeStats。 */
-export const SAVE_VERSION = 12;
+/** V1.29.0 存档版本。新增海底探险场景、题量与进度，迁移时补默认值。 */
+export const SAVE_VERSION = 14;
 
 export function createEmptyRecord(): LearningRecord {
   const knowledgeStats = {} as LearningRecord['knowledgeStats'];
@@ -46,6 +47,10 @@ export function createEmptyRecord(): LearningRecord {
     bestStars: {},
     currentDifficulty: 1 as DifficultyLevel,
     questionCount: 10,
+    beachQuestionCount: 10,
+    jungleQuestionCount: 10,
+    oceanQuestionCount: 10,
+    starBalance: 0,
     // 倒计时默认关闭，家长可在选关页开启
     timerEnabled: false,
     soundEnabled: true,
@@ -59,6 +64,7 @@ export function createEmptyRecord(): LearningRecord {
     lastStudyDate: '',
     beachProgress: createEmptyBeachProgress(),
     jungleProgress: createEmptyJungleProgress(),
+    oceanProgress: createEmptyOceanProgress(),
   };
 }
 
@@ -202,6 +208,10 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
       : {},
     currentDifficulty: (Math.min(8, Math.max(1, Math.floor(safeNumber(parsed.currentDifficulty, 1))) || 1)) as DifficultyLevel,
     questionCount: parsed.questionCount === 5 ? 5 : 10,
+    beachQuestionCount: parsed.beachQuestionCount === 20 ? 20 : 10,
+    jungleQuestionCount: parsed.jungleQuestionCount === 20 ? 20 : 10,
+    oceanQuestionCount: parsed.oceanQuestionCount === 20 ? 20 : 10,
+    starBalance: Math.max(0, Math.floor(safeNumber(parsed.starBalance))),
     // 旧档没有倒计时字段，迁移后保持默认关闭，不突然给孩子加限时
     timerEnabled: typeof parsed.timerEnabled === 'boolean' ? parsed.timerEnabled : false,
     soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
@@ -217,6 +227,7 @@ export function migrateRecord(parsed: Record<string, unknown>): LearningRecord {
     lastStudyDate: typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : '',
     beachProgress: sanitizeBeachProgress(parsed.beachProgress),
     jungleProgress: sanitizeJungleProgress(parsed.jungleProgress),
+    oceanProgress: sanitizeOceanProgress(parsed.oceanProgress),
   };
 }
 
@@ -348,8 +359,9 @@ export function clearLearningProgress(record: LearningRecord): LearningRecord {
     rewardSnapshots: [],
     lastChallengeId: '',
     lastStudyDate: '',
-    // 沙滩/丛林进度属于学习记录，清空；金币/胡萝卜/装扮等共享资产保留
+    // 沙滩/丛林/海底进度属于学习记录，清空；金币/胡萝卜/装扮等共享资产保留
     beachProgress: fresh.beachProgress,
     jungleProgress: fresh.jungleProgress,
+    oceanProgress: fresh.oceanProgress,
   };
 }

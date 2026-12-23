@@ -3,7 +3,7 @@ import { createEmptyRecord, encodeSaveCode, decodeSaveCode, migrateRecord } from
 import { SeededRandom } from '../../src/math/random';
 import { JUNGLE_LEVELS, QUESTIONS_PER_JUNGLE_LEVEL } from '../../src/games/jungle-adventure/jungleLevels';
 import { generateJungleQuestions, validateJungleQuestion } from '../../src/games/jungle-adventure/questionGenerator';
-import { commitJungleLevelCompletion, jungleStars } from '../../src/games/jungle-adventure/rewardEngine';
+import { commitJungleLevelCompletion, jungleStars, jungleStarCap } from '../../src/games/jungle-adventure/rewardEngine';
 import {
   ensureJungleProgress, evalAchievements, applyAchievementRewards,
   regionLevelsComplete, sanitizeJungleProgress, discoveredAnimalCount,
@@ -13,7 +13,7 @@ import {
   TOTAL_JUNGLE_ANIMALS, EPIC_PITY_THRESHOLD, LEGENDARY_PITY_THRESHOLD,
   regionTreasurePool, spotsOfRegion,
 } from '../../src/games/jungle-adventure/jungleConfig';
-import { pickTreasure, reserveExploration, commitExploration, canExplore } from '../../src/games/jungle-adventure/explorationEngine';
+import { pickTreasure, reserveExploration, commitExploration, canExplore, exchangeSuperSurprise, starExchangeCost, canExchangeStars, exchangeMythicBeast, beastExchangeCost, canExchangeBeast } from '../../src/games/jungle-adventure/explorationEngine';
 import { jungleTreasureArtSvg, jungleAnimalArtSvg, jungleSpotArtSvg } from '../../src/art/jungle-art';
 
 function grantTokens(count: number) {
@@ -113,6 +113,37 @@ describe('丛林探险 - 50 关配置与出题', () => {
     expect(jungleStars(5)).toBe(3);
     expect(jungleStars(3)).toBe(2);
     expect(jungleStars(1)).toBe(1);
+  });
+
+  it('难度越高满星越多，最难题满星 12 颗且封顶', () => {
+    expect(jungleStarCap(1)).toBe(3);
+    expect(jungleStarCap(2)).toBe(3);
+    expect(jungleStarCap(3)).toBe(4);
+    expect(jungleStarCap(4)).toBe(4);
+    expect(jungleStarCap(19)).toBe(12);
+    expect(jungleStarCap(20)).toBe(12);
+    expect(jungleStarCap(99)).toBe(12);
+    for (let d = 2; d <= 20; d += 1) {
+      expect(jungleStarCap(d)).toBeGreaterThanOrEqual(jungleStarCap(d - 1));
+    }
+  });
+
+  it('同一答对表现下，高难度关卡拿到更多星星', () => {
+    expect(jungleStars(5, 5, 1)).toBe(3);
+    expect(jungleStars(5, 5, 20)).toBe(12);
+    expect(jungleStars(1, 5, 20)).toBe(1);
+    expect(jungleStars(3, 5, 20)).toBe(7);
+  });
+
+  it('通关结算按关卡难度发放对应满星，并计入星星余额', () => {
+    const easy = createEmptyRecord();
+    const hard = createEmptyRecord();
+    const easyResult = commitJungleLevelCompletion(easy, 1, 'jungle:e', 5, 3, 1000, 5);
+    const hardResult = commitJungleLevelCompletion(hard, 50, 'jungle:h', 5, 3, 1000, 5);
+    expect(easyResult.stars).toBe(3);
+    expect(hardResult.stars).toBe(12);
+    expect(ensureJungleProgress(hard).bestStars['j-50']).toBe(12);
+    expect(hardResult.coins).toBeGreaterThan(easyResult.coins);
   });
 });
 
@@ -358,6 +389,16 @@ describe('丛林探险 - 成就与存档', () => {
     expect(cleaned.treasureBags['1:common']).toEqual(['magicLeaf']);
   });
 
+  it('脏档校验：12 星记录不被截断到 3 星', () => {
+    const cleaned = sanitizeJungleProgress({
+      bestStars: { 'j-1': 3, 'j-50': 12, 'j-99': 99, 'j-2': -2 },
+    });
+    expect(cleaned.bestStars['j-1']).toBe(3);
+    expect(cleaned.bestStars['j-50']).toBe(12);
+    expect(cleaned.bestStars['j-99']).toBe(12);
+    expect(cleaned.bestStars['j-2']).toBe(1);
+  });
+
   it('存档导出导入包含完整丛林数据', () => {
     const record = createEmptyRecord();
     const progress = ensureJungleProgress(record);
@@ -401,5 +442,120 @@ describe('丛林探险 - 美术资源', () => {
     for (let region = 1; region <= 5; region += 1) {
       expect(spotsOfRegion(region).length).toBeGreaterThanOrEqual(5);
     }
+  });
+});
+
+describe('丛林探险 - 可选题量、评星与星星兑换', () => {
+  it('可生成 10 题和 20 题，题目合法且 id 唯一', () => {
+    for (const count of [10, 20] as const) {
+      const questions = generateJungleQuestions(5, new SeededRandom(888), true, count);
+      expect(questions).toHaveLength(count);
+      expect(new Set(questions.map((q) => q.id)).size).toBe(count);
+      for (const q of questions) expect(validateJungleQuestion(q)).toBe(true);
+    }
+  });
+
+  it('评星按答对比例与题量计算：难度 1 下 10 题满星 4、20 题满星 5', () => {
+    expect(jungleStars(10, 10)).toBe(4);
+    expect(jungleStars(7, 10)).toBe(2);
+    expect(jungleStars(5, 10)).toBe(1);
+    expect(jungleStars(20, 20)).toBe(5);
+    expect(jungleStars(12, 20)).toBe(3);
+  });
+
+  it('星星不足时不能兑换，攒够后必得史诗及以上宝物并附大额金币', () => {
+    const record = createEmptyRecord();
+    expect(canExchangeStars(record)).toBe(false);
+    expect(exchangeSuperSurprise(record, 1, new SeededRandom(9))).toBeNull();
+    record.starBalance = 100;
+    expect(canExchangeStars(record)).toBe(true);
+    const coinsBefore = record.totalCoins;
+    const result = exchangeSuperSurprise(record, 1, new SeededRandom(9));
+    expect(result).not.toBeNull();
+    expect(result?.superSurprise).toBe(true);
+    expect(result?.rarity === 'epic' || result?.rarity === 'legendary').toBe(true);
+    expect(result!.coins).toBeGreaterThanOrEqual(200);
+    expect(record.totalCoins).toBeGreaterThan(coinsBefore);
+    expect(record.starBalance).toBeLessThan(100);
+  });
+
+  it('超级惊喜兑换价格固定 30 星，不随次数变化', () => {
+    expect(starExchangeCost(0)).toBe(30);
+    expect(starExchangeCost(3)).toBe(30);
+    expect(starExchangeCost(100)).toBe(30);
+  });
+});
+
+describe('丛林探险 - 上古神兽兑换', () => {
+  it('4 件上古神兽是 mythic 稀有度，各有独立图标', () => {
+    const beasts = Object.values(JUNGLE_TREASURES).filter((t) => t.rarity === 'mythic');
+    expect(beasts).toHaveLength(4);
+    const arts = beasts.map((b) => b.art);
+    expect(new Set(arts).size).toBe(4);
+    for (const art of arts) expect(jungleTreasureArtSvg(art)).toContain('<svg');
+  });
+
+  it('普通探险抽不到神兽：mythic 权重为 0', () => {
+    // 大量抽宝物，稀有度只能是普通到传说，不会出现 mythic
+    const record = createEmptyRecord();
+    for (let i = 0; i < 200; i += 1) {
+      const pick = pickTreasure(record, 5, 'treasure', new SeededRandom(i + 1));
+      expect(pick.rarity).not.toBe('mythic');
+    }
+    // 传说保底触发时也不会出神兽
+    const due = createEmptyRecord();
+    due.jungleProgress!.noLegendaryStreak = 999;
+    const pick = pickTreasure(due, 5, 'treasure', new SeededRandom(7));
+    expect(pick.rarity).toBe('legendary');
+  });
+
+  it('星星不足不能兑换，攒够后必得神兽并附超大额金币', () => {
+    const record = createEmptyRecord();
+    expect(canExchangeBeast(record)).toBe(false);
+    expect(exchangeMythicBeast(record, new SeededRandom(1))).toBeNull();
+    record.starBalance = 200;
+    expect(canExchangeBeast(record)).toBe(true);
+    const coinsBefore = record.totalCoins;
+    const result = exchangeMythicBeast(record, new SeededRandom(1));
+    expect(result).not.toBeNull();
+    expect(result?.mythicBeast).toBe(true);
+    expect(result?.rarity).toBe('mythic');
+    expect(['qilin', 'dragon', 'turtle', 'phoenix']).toContain(result?.treasureId);
+    expect(result!.coins).toBeGreaterThanOrEqual(800);
+    expect(record.totalCoins).toBeGreaterThan(coinsBefore);
+    expect(record.starBalance).toBeLessThan(200);
+  });
+
+  it('兑换优先给未拥有的神兽，集齐后重复折算金币', () => {
+    const record = createEmptyRecord();
+    record.starBalance = 10000;
+    const first = exchangeMythicBeast(record, new SeededRandom(3))!;
+    const second = exchangeMythicBeast(record, new SeededRandom(3))!;
+    expect(first.treasureId).not.toBe(second.treasureId);
+    // 集齐 4 只
+    exchangeMythicBeast(record, new SeededRandom(4));
+    exchangeMythicBeast(record, new SeededRandom(5));
+    const dup = exchangeMythicBeast(record, new SeededRandom(6))!;
+    expect(dup.firstDiscovery).toBe(false);
+    expect(dup.convertedCoins).toBeGreaterThan(0);
+  });
+
+  it('神兽兑换价格固定 80 星，不随次数变化，且比超级惊喜贵', () => {
+    expect(beastExchangeCost(0)).toBe(80);
+    expect(beastExchangeCost(3)).toBe(80);
+    expect(beastExchangeCost(100)).toBe(80);
+    expect(beastExchangeCost(0)).toBeGreaterThan(starExchangeCost(0));
+  });
+
+  it('神兽兑换进度可存档往返，不丢失', () => {
+    const record = createEmptyRecord();
+    record.starBalance = 200;
+    exchangeMythicBeast(record, new SeededRandom(9));
+    expect(record.jungleProgress!.beastExchangeCount).toBe(1);
+    const code = encodeSaveCode(record);
+    const decoded = decodeSaveCode(code);
+    expect(decoded.record).not.toBeNull();
+    expect(decoded.record!.jungleProgress!.beastExchangeCount).toBe(1);
+    expect(Object.keys(decoded.record!.jungleProgress!.treasureCollection).length).toBeGreaterThan(0);
   });
 });

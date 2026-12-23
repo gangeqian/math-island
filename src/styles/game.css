@@ -375,6 +375,46 @@
   font-weight: 800 !important;
 }
 
+.menu-star-zone {
+  width: min(440px, 94%);
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.menu-star-balance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-weight: 800;
+  color: #b7791f;
+  font-size: clamp(13px, 1.4vw, 16px);
+}
+.menu-star-balance svg { width: 20px; height: 20px; }
+.menu-star-balance small { font-weight: 600; color: #a98a4a; margin-left: 4px; }
+.menu-star-shop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #fff6db, #ffe9a8);
+  border: 2px solid #f0c24b;
+  box-shadow: 0 3px 10px rgba(180, 130, 20, 0.16);
+}
+.menu-star-shop-text { display: flex; flex-direction: column; gap: 2px; }
+.menu-star-shop-text strong { color: #8a5a11; font-size: 0.96rem; }
+.menu-star-shop-text span { color: #6e5a2a; font-size: 0.78rem; }
+.menu-beast-shop {
+  background: linear-gradient(120deg, #fff0fa, #f6d8ff);
+  border-color: #d878e0;
+  box-shadow: 0 3px 12px rgba(190, 80, 200, 0.2);
+}
+.menu-beast-shop .menu-star-shop-text strong { color: #8e2a9c; }
+.menu-beast-shop .menu-star-shop-text span { color: #7a3a80; }
+
 .menu-version {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 6px);
@@ -1472,7 +1512,8 @@
 .result-stars {
   display: flex;
   justify-content: center;
-  gap: clamp(8px, 1.5vw, 18px);
+  flex-wrap: wrap;
+  gap: clamp(6px, 1.2vw, 14px);
   margin: clamp(6px, 1.2vh, 14px) 0;
 }
 
@@ -1480,6 +1521,8 @@
   width: clamp(48px, 6.5vw, 76px);
   display: block;
 }
+
+.result-stars.is-many .result-star { width: clamp(30px, 4.5vw, 46px); }
 
 .result-star svg {
   width: 100%;
@@ -1489,9 +1532,6 @@
 .result-star.is-earned {
   animation: starBounce 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-
-.result-star:nth-child(2) { animation-delay: 0.15s; }
-.result-star:nth-child(3) { animation-delay: 0.3s; }
 
 .result-reward {
   display: flex;

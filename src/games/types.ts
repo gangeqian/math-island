@@ -3,6 +3,7 @@ import type { SceneId } from './beach-treasure/types';
 import { RiverScene } from './river-crossing/river-scene';
 import { BeachScene } from './beach-treasure/beach-scene';
 import { JungleScene } from './jungle-adventure/jungle-scene';
+import { OceanScene } from './ocean-adventure/ocean-scene';
 
 export type { SceneId };
 
@@ -41,6 +42,7 @@ export function createScene(
   options: SceneOptions,
 ): SceneController {
   if (sceneId === 'jungle') return new JungleScene(container, questionCount, options);
+  if (sceneId === 'ocean') return new OceanScene(container, questionCount, options);
   return sceneId === 'beach'
     ? new BeachScene(container, questionCount, options)
     : new RiverScene(container, questionCount, options);

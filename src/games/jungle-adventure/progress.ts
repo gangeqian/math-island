@@ -30,6 +30,8 @@ export function createEmptyJungleProgress(): JungleProgress {
     pendingExploration: null,
     challengeIds: [],
     lowAgeMode: true,
+    superSurpriseCount: 0,
+    beastExchangeCount: 0,
   };
 }
 
@@ -57,7 +59,7 @@ export function sanitizeJungleProgress(value: unknown): JungleProgress {
   if (isObject(value.bestStars)) {
     for (const [key, val] of Object.entries(value.bestStars)) {
       if (/^j-\d+$/.test(key) && typeof val === 'number') {
-        bestStars[key] = Math.max(1, Math.min(3, Math.floor(val)));
+        bestStars[key] = Math.max(1, Math.min(12, Math.floor(val)));
       }
     }
   }
@@ -137,6 +139,8 @@ export function sanitizeJungleProgress(value: unknown): JungleProgress {
       ? value.challengeIds.filter((item): item is string => typeof item === 'string').slice(0, 30)
       : [],
     lowAgeMode: value.lowAgeMode !== false,
+    superSurpriseCount: nonNegativeInt(value.superSurpriseCount),
+    beastExchangeCount: nonNegativeInt(value.beastExchangeCount),
   };
 }
 

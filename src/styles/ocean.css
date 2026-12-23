@@ -1,0 +1,323 @@
+/* 海底探险：场景、潜水地点、图鉴、兑换与响应式（海水蓝绿配色） */
+
+/* —— 答题场景 —— */
+.ocean-scene { position: relative; overflow: hidden; min-height: 300px; }
+.ocean-scene > svg.ocean-bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ocean-scene-bg { position: absolute; inset: 0; z-index: 0; }
+.ocean-scene-bg-fallback { position: absolute; inset: 0; }
+.ocean-scene-bg-fallback > svg { width: 100%; height: 100%; }
+.ocean-scene-photo::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(transparent 55%, rgba(10, 40, 70, .3));
+}
+.ocean-title-badge {
+  position: absolute; left: 3%; top: 4%; z-index: 6;
+  background: rgba(255,255,255,.9); border: 2px solid #4FB3D9; border-radius: 999px;
+  padding: 4px 14px; font-weight: 800; color: #1E6A8E; font-size: .95rem;
+}
+.ocean-flag {
+  position: absolute; right: 12%; bottom: 38%; z-index: 4; font-size: .85rem;
+  color: #1E6A8E; background: rgba(255,255,255,.86); border-radius: 12px; padding: 3px 9px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.15);
+}
+/* 小主角立绘：身体前倾，像潜水一样向前游动 */
+.ocean-diver {
+  position: absolute; left: 10%; bottom: 6%; height: 62%; z-index: 5;
+  animation: oceanSwim 2.8s ease-in-out infinite;
+  transform-origin: center center;
+}
+.ocean-diver img, .ocean-diver svg { height: 100%; width: auto; display: block; filter: drop-shadow(0 4px 6px rgba(0,0,0,.28)); }
+.ocean-chest { position: absolute; right: 5%; bottom: 6%; width: 15%; z-index: 5; filter: drop-shadow(0 3px 5px rgba(0,0,0,.25)); }
+.ocean-chest svg { width: 100%; height: auto; display: block; }
+.ocean-chest.is-open { animation: oceanChestPop .6s ease-out both; }
+.ocean-animals { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.ocean-scene .scene-animal { position: absolute; bottom: 18%; width: 7%; animation: oceanAnimalSwim 2.8s ease-in-out infinite; }
+.ocean-scene .scene-animal.is-entering { animation: oceanAnimalIn .5s ease-out both; }
+/* 气泡：从底部缓缓上浮 */
+.ocean-bubbles { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.ocean-bubble {
+  position: absolute; bottom: -20px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.95), rgba(200,238,250,.35));
+  border: 1px solid rgba(255,255,255,.6);
+  animation: oceanBubbleRise 4s linear forwards;
+}
+/* 尾迹气泡：从主角尾部向左后方冒出并淡出 */
+.ocean-trail-bubble {
+  position: absolute; z-index: 4; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.95), rgba(200,238,250,.35));
+  border: 1px solid rgba(255,255,255,.65);
+  animation: oceanTrailBubble .7s ease-out both;
+}
+.ocean-particle { position: absolute; width: 28px; z-index: 9; pointer-events: none; animation: oceanParticle 1.2s ease-out both; }
+@keyframes oceanBreathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes oceanMascot { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+/* 潜水游动：身体明显前倾、上下起伏并轻轻左右摇摆，像头朝前划水 */
+@keyframes oceanSwim {
+  0%, 100% { transform: translate(0, 0) rotate(-24deg); }
+  25% { transform: translate(4px, -9px) rotate(-20deg); }
+  50% { transform: translate(0, -16px) rotate(-29deg); }
+  75% { transform: translate(-4px, -6px) rotate(-22deg); }
+}
+/* 动物伙伴摆尾游动 */
+@keyframes oceanAnimalSwim {
+  0%, 100% { transform: translate(0, 0) rotate(-5deg); }
+  25% { transform: translate(3px, -6px) rotate(-1deg); }
+  50% { transform: translate(0, -10px) rotate(-8deg); }
+  75% { transform: translate(-3px, -4px) rotate(-2deg); }
+}
+@keyframes oceanTrailBubble {
+  0% { transform: translate(0, 0) scale(.4); opacity: 0; }
+  15% { opacity: .9; }
+  100% { transform: translate(var(--trail-x, -40px), var(--trail-y, -24px)) scale(1.15); opacity: 0; }
+}
+@keyframes oceanAnimalIn { from { transform: translateY(30px) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes oceanChestPop { 0% { transform: scale(1); } 50% { transform: scale(1.18) rotate(-6deg); } 100% { transform: scale(1); } }
+@keyframes oceanBubbleRise {
+  from { transform: translate(0, 0) scale(.7); opacity: 0; }
+  15% { opacity: .9; }
+  to { transform: translate(var(--drift, 0), -320px) scale(1.25); opacity: 0; }
+}
+@keyframes oceanParticle {
+  from { transform: translate(0,0) scale(1); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(.3); opacity: 0; }
+}
+
+/* —— 通用页头 / 机会牌 / 页面容器 —— */
+.page-ocean-hub, .page-ocean-explore, .page-ocean-collection, .ocean-dive, .ocean-exchange {
+  max-width: 960px; margin: 0 auto; padding: 16px 16px 40px;
+}
+.ocean-hub-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.ocean-hub-head h1 { margin: 0; font-size: 1.5rem; color: #1E6A8E; flex: 1; }
+.ocean-token-chip {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: #E2F6FA; border: 2px solid #4FB3D9; border-radius: 999px;
+  padding: 7px 16px; font-weight: 800; color: #1E6A8E; font-size: 1rem;
+  min-height: 44px;
+}
+.ocean-token-chip svg { width: 24px; height: 24px; }
+.ocean-hub-banner {
+  position: relative; border-radius: 18px; overflow: hidden; margin-bottom: 10px;
+  border: 3px solid #4FB3D9; height: 150px; background: #bfeef5;
+}
+.ocean-hub-banner-fallback { position: absolute; inset: 0; }
+.ocean-hub-banner-fallback > svg { width: 100%; height: 100%; }
+.ocean-hub-banner-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 45%;
+}
+.ocean-hub-banner-text {
+  position: absolute; left: 0; right: 0; bottom: 0; text-align: center; padding: 14px 8px 8px;
+  font-weight: 800; color: #fff; font-size: 1.05rem;
+  text-shadow: 0 2px 6px rgba(0,0,0,.78), 0 1px 0 rgba(0,0,0,.4);
+  background: linear-gradient(transparent, rgba(10,45,75,.65));
+}
+.ocean-hub-intro { color: #3E6B7C; margin: 8px 0; }
+.ocean-mode-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #E6F6FA; border: 2px solid #A8DEE8; border-radius: 14px; padding: 8px 12px; margin-bottom: 10px;
+}
+.ocean-mode-label { font-weight: 700; color: #2E6E8E; }
+.ocean-stats-row { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; font-weight: 700; color: #2E6E8E; }
+.ocean-star-stat { display: inline-flex; align-items: center; gap: 4px; color: #B7791F; }
+.ocean-star-stat svg { width: 20px; height: 20px; }
+.ocean-star-shop {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 12px 0; padding: 12px 16px; border-radius: 14px;
+  background: linear-gradient(120deg, #E4F8FB, #CDEFF6); border: 2px solid #4FB3D9;
+  box-shadow: 0 3px 10px rgba(30, 120, 160, .16);
+}
+.ocean-star-shop-text { display: flex; flex-direction: column; gap: 4px; }
+.ocean-star-shop-text strong { color: #1E6A8E; font-size: 1.02rem; }
+.ocean-star-shop-text span { color: #4E7484; font-size: .84rem; }
+.ocean-shell-shop {
+  background: linear-gradient(120deg, #FFF6E2, #FFE9BC); border-color: #F0C24B;
+  box-shadow: 0 3px 10px rgba(180, 130, 20, .16);
+}
+.ocean-shell-shop .ocean-star-shop-text strong { color: #8A5A11; }
+.ocean-shell-shop .ocean-star-shop-text span { color: #6E5A2A; }
+
+/* —— 区域卡片 —— */
+.ocean-region-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 12px; }
+.ocean-region-card {
+  background: #fff; border: 3px solid var(--oc-leaf, #4FB3D9); border-radius: 18px;
+  padding: 12px; box-shadow: 0 6px 0 rgba(30,110,140,.16), 0 10px 24px rgba(20,90,120,.12);
+}
+.ocean-region-card.is-locked { opacity: .55; }
+.ocean-region-card h2 { margin: 8px 0 4px; color: #1E6A8E; font-size: 1.15rem; }
+.ocean-region-card p { margin: 2px 0; color: #52788A; font-size: .9rem; }
+.ocean-region-thumb {
+  position: relative; height: 104px; border-radius: 12px; overflow: hidden;
+  border: 2px solid var(--oc-ground, #8ad8e8); background: var(--oc-sky, #bfeef5);
+}
+.ocean-region-thumb-fallback { position: absolute; inset: 0; }
+.ocean-region-thumb-fallback > svg { width: 100%; height: 100%; }
+.ocean-region-progress { height: 10px; background: #E2F0F5; border-radius: 999px; overflow: hidden; margin: 8px 0; }
+.ocean-region-progress span { display: block; height: 100%; background: linear-gradient(90deg, #6FE0E8, #1E9BB8); }
+.ocean-region-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ocean-hub-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+
+/* —— 关卡网格 —— */
+.ocean-level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin-top: 12px; }
+.ocean-level-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer;
+  background: #fff; border: 3px solid #A8DEE8; border-radius: 14px; padding: 8px 4px;
+  font-weight: 800; color: #2E6E8E; min-height: 88px;
+}
+.ocean-level-btn.is-done { border-color: #4FB3D9; background: #EAF8FB; }
+.ocean-level-btn small { color: #C98A2E; font-size: .8rem; }
+.ocean-level-art { width: 36px; height: 36px; }
+.ocean-level-art svg { width: 100%; height: 100%; }
+
+/* —— 潜水地点页 —— */
+.ocean-dive-banner {
+  position: relative; height: 120px; border-radius: 14px; overflow: hidden; margin-top: 10px;
+  border: 3px solid #4FB3D9; background: #bfeef5;
+}
+.ocean-dive-banner-fallback { position: absolute; inset: 0; }
+.ocean-dive-banner-fallback > svg { width: 100%; height: 100%; }
+.ocean-dive-banner span {
+  position: absolute; left: 12px; top: 10px; padding: 4px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.88); color: #1E6A8E; font-weight: 900; font-size: 1rem;
+  box-shadow: 0 2px 8px rgba(0,0,0,.18);
+}
+.ocean-dive-tip { color: #52788A; margin: 6px 0 12px; }
+.ocean-spot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.ocean-spot {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer;
+  background: linear-gradient(160deg, #fff, #EAF8FB); border: 3px solid #A8DEE8; border-radius: 16px;
+  padding: 10px 8px; min-height: 138px; transition: transform .16s ease;
+}
+.ocean-spot:active { transform: translateY(3px); }
+.ocean-spot.is-visited { border-color: #4FB3D9; }
+.ocean-spot:disabled { opacity: .6; cursor: not-allowed; }
+.ocean-spot-art { width: 72px; height: 72px; }
+.ocean-spot-art svg { width: 100%; height: 100%; }
+.ocean-spot-name { font-weight: 800; color: #1E6A8E; }
+.ocean-spot-count { font-size: .8rem; color: #7A9AAA; }
+.ocean-dive-hint {
+  margin: 14px 0; text-align: center; font-weight: 700; color: #A8622E;
+  background: #FFF3DC; border: 2px dashed #E7B95F; border-radius: 12px; padding: 10px;
+}
+
+/* —— 潜水结果弹层（dive-reveal 同款） —— */
+.ocean-reveal, .dive-reveal {
+  position: fixed; inset: 0; background: rgba(10, 40, 70, .6); z-index: 50;
+  display: grid; place-items: center; padding: 18px;
+}
+.ocean-reveal-card {
+  width: min(360px, 94vw); max-height: 92vh; overflow-y: auto; text-align: center;
+  background: #F2FBFD; border: 5px solid #4FB3D9; border-radius: 26px; padding: 16px 18px;
+  box-shadow: 0 18px 40px rgba(0,0,0,.28); animation: oceanRevealIn .42s ease-out both;
+}
+.ocean-reveal-card h2 { margin: 4px 0; color: #1E6A8E; font-size: 1.3rem; }
+/* 稀有度色框 */
+.ocean-reveal-card[data-rarity="rare"] { border-color: #4AA8E0; background: linear-gradient(150deg, #F2FBFF, #DCF0FF); }
+.ocean-reveal-card[data-rarity="epic"] { border-color: #A06FE0; background: linear-gradient(150deg, #FBF4FF, #EEDCFF); }
+.ocean-reveal-card[data-rarity="legendary"] { border-color: #FF8A3D; background: linear-gradient(150deg, #FFF8EE, #FFE6C4); }
+.ocean-reveal-card[data-rarity="legendary"] h2 { color: #C4640A; }
+.ocean-reveal-card.is-exchange { border-color: #E0A93B; background: linear-gradient(150deg, #FFFBF0, #FFF0CC); }
+.ocean-reveal-art-stage { position: relative; width: 130px; height: 120px; margin: 4px auto 2px; display: grid; place-items: center; }
+.ocean-reveal-burst { position: absolute; inset: 0; pointer-events: none; }
+.ocean-reveal-burst .ocean-burst-flash {
+  position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px;
+  border-radius: 50%; background: radial-gradient(circle, #fff 0%, #bfeaff 45%, rgba(150,220,255,0) 72%);
+  animation: oceanBurstFlash .5s ease-out both;
+}
+.ocean-reveal-burst .ocean-burst-ring {
+  position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px;
+  border-radius: 50%; border: 4px solid #6FC4E8; animation: oceanBurstRing .6s ease-out both;
+}
+.ocean-burst-particle {
+  position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px;
+  font-size: 19px; line-height: 18px; text-align: center; font-weight: 900; color: #6FC4E8;
+  text-shadow: 0 0 8px currentColor, 0 0 14px currentColor;
+  animation: oceanBurstParticle 1.15s cubic-bezier(.15,.6,.35,1) both;
+}
+.ocean-reveal-card[data-rarity="rare"] .ocean-burst-particle { color: #4AA8E0; }
+.ocean-reveal-card[data-rarity="epic"] .ocean-burst-particle { color: #A06FE0; }
+.ocean-reveal-card[data-rarity="legendary"] .ocean-burst-particle { color: #FF8A3D; }
+.ocean-reveal-card[data-rarity="legendary"] .ocean-burst-ring { border-color: #FF8A3D; }
+.ocean-reveal-art-stage svg { animation: oceanTreasureBurst .7s cubic-bezier(.2,1.4,.4,1) both; }
+.ocean-reveal-art svg, .ocean-reveal-coin svg { width: 92px; height: 92px; }
+.ocean-reveal-rarity { font-weight: 900; color: #1E6A8E; margin: 4px 0; }
+.ocean-reveal-rarity[data-rarity="rare"] { color: #3E8FC4; }
+.ocean-reveal-rarity[data-rarity="epic"] { color: #8B5AC4; }
+.ocean-reveal-rarity[data-rarity="legendary"] { color: #D48806; }
+.ocean-reveal-coins { color: #B57A1E; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+.ocean-reveal-coins svg { width: 22px; height: 22px; }
+.ocean-reveal-shells { color: #A8622E; font-weight: 800; margin-top: 4px; }
+.ocean-reveal-pity { color: #D48806; font-weight: 800; margin-top: 4px; }
+.ocean-reveal-card p { color: #4E7484; font-size: .92rem; margin: 8px 0; }
+.ocean-reveal-actions {
+  position: sticky; bottom: -18px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 10px; background: #F2FBFD;
+}
+.ocean-reveal-actions .btn { min-height: 44px; }
+@keyframes oceanRevealIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes oceanBurstFlash {
+  0% { transform: scale(.2); opacity: 0; }
+  35% { transform: scale(3.2); opacity: 1; }
+  100% { transform: scale(5.5); opacity: 0; }
+}
+@keyframes oceanBurstRing {
+  0% { transform: scale(.3); opacity: .9; border-width: 6px; }
+  100% { transform: scale(5); opacity: 0; border-width: 1px; }
+}
+@keyframes oceanBurstParticle {
+  0% { transform: translate(0,0) scale(.2) rotate(0); opacity: 0; }
+  18% { transform: translate(calc(var(--dx) * .18), calc(var(--dy) * .18)) scale(1.3) rotate(30deg); opacity: 1; }
+  72% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(.6) rotate(220deg); opacity: 0; }
+}
+@keyframes oceanTreasureBurst {
+  0% { transform: scale(.1) rotate(-30deg); opacity: 0; }
+  55% { transform: scale(1.25) rotate(8deg); opacity: 1; }
+  75% { transform: scale(.95) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+
+/* —— 图鉴 —— */
+.ocean-collection-title { color: #1E6A8E; margin: 18px 0 8px; font-size: 1.15rem; }
+.ocean-collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.ocean-collection-item {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  background: #fff; border: 2px solid #A8DEE8; border-radius: 14px; padding: 8px 4px;
+  font-weight: 700; color: #2E6E8E; font-size: .85rem;
+}
+.ocean-collection-item.is-locked { filter: grayscale(1); opacity: .5; }
+.ocean-collection-art { width: 62px; height: 62px; }
+.ocean-collection-art svg { width: 100%; height: 100%; }
+.ocean-question-mark {
+  display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%;
+  background: #E6F2F6; color: #9AB6C4; font-size: 2rem; font-weight: 900;
+}
+.ocean-collection-item small { color: #8AA0AE; font-size: .72rem; }
+
+/* —— 贝壳币兑换 —— */
+.ocean-exchange-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.ocean-exchange-item {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  background: #fff; border: 2px solid #A8DEE8; border-radius: 16px; padding: 10px 8px;
+}
+.ocean-exchange-item.is-owned { border-color: #4FB3D9; background: #F2FBFD; }
+.ocean-exchange-item.is-poor { opacity: .65; }
+.ocean-exchange-art { width: 72px; height: 72px; }
+.ocean-exchange-art svg { width: 100%; height: 100%; }
+.ocean-exchange-item strong { color: #1E6A8E; font-size: .95rem; }
+.ocean-exchange-item small { color: #8AA0AE; font-size: .75rem; min-height: 2.2em; }
+
+/* —— 移动端适配 —— */
+@media (max-width: 600px) {
+  .ocean-hub-head h1 { font-size: 1.25rem; }
+  .ocean-region-list, .ocean-spot-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .ocean-reveal-card { width: min(340px, 94vw); padding: 14px; }
+  .ocean-level-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+  .ocean-exchange-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ocean-diver, .ocean-scene .scene-animal, .ocean-bubble, .ocean-trail-bubble, .ocean-reveal-card,
+  .ocean-reveal-art svg, .ocean-reveal-coin svg, .ocean-reveal-art-stage svg,
+  .ocean-burst-particle, .ocean-burst-flash, .ocean-burst-ring { animation: none !important; }
+  .ocean-bubble, .ocean-trail-bubble, .ocean-burst-particle, .ocean-burst-flash, .ocean-burst-ring { display: none !important; }
+}

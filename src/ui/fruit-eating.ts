@@ -5,6 +5,7 @@ import type { EatFruitResult } from '../services/customization';
 
 export interface FruitEatingHandlers {
   onDone: () => void;
+  onRestore: () => void;
 }
 
 /**
@@ -27,6 +28,10 @@ export function renderFruitEating(
   const titleLine = result.titleChanged
     ? `<div class="eat-title-up">聪明称号升级啦：${result.title}</div>`
     : '';
+  // 被水果染过色才给"变回原来的样子"的入口
+  const restoreLine = record.rabbitTint
+    ? '<button class="btn btn-secondary eat-restore" type="button" data-action="restore">变回原来的样子</button>'
+    : '';
 
   section.innerHTML = `
     <div class="eat-card">
@@ -43,10 +48,12 @@ export function renderFruitEating(
       </div>
       ${titleLine}
       ${unlockLine}
+      ${restoreLine}
       <button class="btn btn-primary eat-done" type="button" data-action="done">好耶！</button>
     </div>
   `;
 
   section.querySelector('[data-action="done"]')?.addEventListener('click', handlers.onDone);
+  section.querySelector('[data-action="restore"]')?.addEventListener('click', handlers.onRestore);
   return section;
 }

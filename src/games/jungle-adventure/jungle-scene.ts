@@ -1,6 +1,6 @@
-import { animalSvg, chestSvg, starSvg } from '../../art/svg';
+import { animalSvg, chestSvg, girlSvg, rabbitSvg, starSvg } from '../../art/svg';
 import { jungleBackgroundSvg } from '../../art/jungle-art';
-import type { AnimalId } from '../../core/types';
+import type { AnimalId, FruitId, Outfit, RabbitStyle } from '../../core/types';
 import { MAX_CHEERING_ANIMALS } from '../../services/customization';
 import { JUNGLE_REGIONS } from './jungleConfig';
 import type { RabbitMood, SceneController, SceneOptions } from '../types';
@@ -12,6 +12,9 @@ export class JungleScene implements SceneController {
   private readonly reducedMotion: boolean;
   private readonly region: number;
   private readonly cheeringAnimals: AnimalId[];
+  private readonly outfit: Outfit;
+  private readonly style: RabbitStyle;
+  private readonly tint: FruitId | null;
   private girlEl: HTMLElement | null = null;
   private chestEl: HTMLElement | null = null;
   private animalsEl: HTMLElement | null = null;
@@ -24,7 +27,17 @@ export class JungleScene implements SceneController {
     this.reducedMotion = options.reducedMotion;
     this.region = Math.min(5, Math.max(1, options.jungleRegion ?? 1));
     this.cheeringAnimals = options.cheeringAnimals;
+    this.outfit = options.outfit;
+    this.style = options.style;
+    this.tint = options.tint;
     this.render();
+  }
+
+  /** 主角按玩家选择的造型渲染：探险小女孩用专属画法，其余用兔子造型体系 */
+  private heroSvg(mood: 'idle' | 'jump' | 'happy'): string {
+    return this.style === 'girl'
+      ? girlSvg(mood)
+      : rabbitSvg(mood, this.outfit, this.style, this.tint);
   }
 
   private targetLeft(step: number): number {
@@ -43,7 +56,7 @@ export class JungleScene implements SceneController {
       </div>
       <div class="jungle-title-badge">🌴 丛林探险</div>
       <div class="jungle-animals"></div>
-      <div class="jungle-explorer-girl"><img src="./jungle/explorer-girl.webp" alt="探险家"></div>
+      <div class="jungle-explorer-girl">${this.heroSvg('idle')}</div>
       <div class="jungle-chest">${chestSvg(false)}</div>
       <div class="jungle-flag">宝藏就在前面！</div>
     `;
@@ -68,11 +81,11 @@ export class JungleScene implements SceneController {
     this.appendAnimal(id, true);
   }
 
-  /** 兼容统一场景协议：情绪变化通过小女孩的轻微姿态表现 */
+  /** 兼容统一场景协议：情绪变化通过主角的姿态表现 */
   setRabbitMood(mood: RabbitMood): void {
     if (!this.girlEl) return;
-    this.girlEl.classList.toggle('is-happy', mood === 'happy');
-    this.girlEl.classList.toggle('is-jumping', mood === 'jump');
+    const still = mood === 'idle' ? 'idle' : mood;
+    this.girlEl.innerHTML = this.heroSvg(still);
   }
 
   async onCorrect(step: number): Promise<void> {

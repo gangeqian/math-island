@@ -354,6 +354,7 @@ export function generateBeachQuestions(
   levelId: number,
   rng: RandomSource = defaultRandom,
   lowAgeMode = true,
+  questionCount = QUESTIONS_PER_BEACH_LEVEL,
 ): Question[] {
   const config = beachLevel(levelId);
   // 低龄模式（默认开启）：把乘除蓝图降级为加减，高关卡用三数加减混合维持难度
@@ -376,9 +377,9 @@ export function generateBeachQuestions(
     }
     if (chosen) result.push(chosen);
   });
-  while (result.length < QUESTIONS_PER_BEACH_LEVEL) {
+  while (result.length < questionCount) {
     const index = result.length;
-    const candidate = generateOne(levelId, index, blueprints[index] ?? config.blueprints[index], rng);
+    const candidate = generateOne(levelId, index, blueprints[index % blueprints.length] ?? config.blueprints[index % config.blueprints.length], rng);
     if (candidate) result.push(candidate);
   }
   return result;

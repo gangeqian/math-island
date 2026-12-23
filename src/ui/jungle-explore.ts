@@ -97,7 +97,7 @@ export function renderJungleExplore(
 }
 
 const RARITY_LABEL: Record<JungleRarity, string> = {
-  common: '普通', rare: '稀有', epic: '史诗', legendary: '传说',
+  common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', mythic: '上古神兽',
 };
 
 export interface JungleRevealHandlers {
@@ -118,8 +118,20 @@ export function renderJungleReveal(result: JungleExplorationResult, handlers: Ju
   let message = '';
   const isAnimal = result.rewardType === 'animal' && animal;
   const isCoins = result.rewardType === 'coins';
+  const superSurprise = result.superSurprise === true;
+  const mythicBeast = result.mythicBeast === true;
 
-  if (isAnimal && animal) {
+  if (mythicBeast) {
+    title = '上古神兽降临！';
+    rarityLine = `${RARITY_LABEL[result.rarity ?? 'mythic']} · ${result.treasureName ?? '神秘神兽'}`;
+    message = `你用星星请来了神秘的上古神兽！${result.firstDiscovery ? '首次收服，' : ''}还收获 ${result.coins} 金币，太厉害啦！`;
+    art = def ? `<div class="jungle-reveal-art">${jungleTreasureArtSvg(def.art)}</div>` : '';
+  } else if (superSurprise) {
+    title = '超级惊喜！';
+    rarityLine = `${RARITY_LABEL[result.rarity ?? 'epic']} · ${result.treasureName ?? '神秘宝物'}`;
+    message = `用星星兑换的超级惊喜，${result.firstDiscovery ? '首次发现' : '又收集到'}这件宝物，还收获 ${result.coins} 金币！`;
+    art = def ? `<div class="jungle-reveal-art">${jungleTreasureArtSvg(def.art)}</div>` : '';
+  } else if (isAnimal && animal) {
     art = `<div class="jungle-reveal-animal">${jungleAnimalArtSvg(animal.art)}</div>`;
     title = result.animalFirst ? '发现新朋友！' : '又见到老朋友！';
     rarityLine = animal.name;
@@ -142,7 +154,7 @@ export function renderJungleReveal(result: JungleExplorationResult, handlers: Ju
 
   // 爆炸粒子：稀有度越高越热闹，从宝物中心向外迸射
   const rarity = result.rarity ?? 'common';
-  const particleCount = rarity === 'legendary' ? 22 : rarity === 'epic' ? 18 : rarity === 'rare' ? 14 : 10;
+  const particleCount = mythicBeast ? 44 : superSurprise ? 30 : rarity === 'legendary' ? 22 : rarity === 'epic' ? 18 : rarity === 'rare' ? 14 : 10;
   const particles = Array.from({ length: particleCount }, (_, i) => {
     const angle = (Math.PI * 2 * i) / particleCount + (i % 2 ? 0.2 : -0.2);
     const distance = 70 + (i % 4) * 18;
@@ -155,7 +167,7 @@ export function renderJungleReveal(result: JungleExplorationResult, handlers: Ju
   }).join('');
 
   overlay.innerHTML = `
-    <div class="jungle-reveal-card ${isAnimal ? 'is-animal' : ''} ${isCoins ? 'is-coins' : ''}" data-rarity="${rarity}">
+    <div class="jungle-reveal-card ${isAnimal ? 'is-animal' : ''} ${isCoins ? 'is-coins' : ''} ${superSurprise ? 'is-super' : ''} ${mythicBeast ? 'is-mythic' : ''}" data-rarity="${rarity}">
       <div class="jungle-reveal-burst" aria-hidden="true">
         <span class="jungle-burst-flash"></span>
         <span class="jungle-burst-ring"></span>

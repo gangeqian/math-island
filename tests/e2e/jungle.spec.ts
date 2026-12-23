@@ -36,13 +36,15 @@ function evaluateExpression(expression: string): number {
 }
 
 async function answerAll(page: Page): Promise<void> {
-  for (let index = 0; index < 5; index += 1) {
+  // 题量可配置（10 或 20），从进度条读总数，逐题作答直到结算页
+  const total = Number((await page.locator('.progress-text').innerText()).split('/')[1]) || 10;
+  for (let index = 0; index < total; index += 1) {
     await expect(page.locator('.question-expression')).toBeVisible();
     const expression = (await page.locator('.question-expression').innerText()).replace('= ?', '').trim();
     const answer = evaluateExpression(expression);
     await page.locator(`.answer-btn[data-value="${answer}"]`).first().click();
-    if (index < 4) {
-      await expect(page.locator('.progress-text')).toHaveText(`${index + 1}/5`, { timeout: 6000 });
+    if (index < total - 1) {
+      await expect(page.locator('.progress-text')).toHaveText(`${index + 1}/${total}`, { timeout: 6000 });
     } else {
       await expect(page.locator('.page-result')).toBeVisible({ timeout: 10000 });
     }
@@ -138,12 +140,13 @@ test.describe('丛林探险', () => {
     await expect(page.locator('.jungle-mode-label')).toContainText('已开启');
     await page.locator('[data-region-levels="4"]').click();
     await page.locator('[data-level="35"]').click();
-    for (let index = 0; index < 5; index += 1) {
+    const total = Number((await page.locator('.progress-text').innerText()).split('/')[1]) || 10;
+    for (let index = 0; index < total; index += 1) {
       const expression = await page.locator('.question-expression').innerText();
       expect(expression).not.toMatch(/[×÷]/);
       const answer = evaluateExpression(expression.replace('= ?', '').trim());
       await page.locator(`.answer-btn[data-value="${answer}"]`).first().click();
-      if (index < 4) await expect(page.locator('.progress-text')).toHaveText(`${index + 1}/5`, { timeout: 6000 });
+      if (index < total - 1) await expect(page.locator('.progress-text')).toHaveText(`${index + 1}/${total}`, { timeout: 6000 });
     }
     await expect(page.locator('.page-result')).toBeVisible({ timeout: 10000 });
   });

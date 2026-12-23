@@ -42,6 +42,17 @@ function orb(stops: Array<[number, string]>, edge: string, detail = ''): string 
     <circle cx="40" cy="42" r="28" fill="none" stroke="#fff" stroke-width="2" opacity=".35"/>
     ${detail}${shine(10, 5, 29, 29, -35)}`);
 }
+/** 上古神兽：带金色光环的瑞兽头像底，细节由 detail 叠加 */
+function beast(stops: Array<[number, string]>, edge: string, detail: string): string {
+  const g = uid('jb');
+  return wrap(`<defs>${radial(g, stops)}</defs>${GROUND}
+    <g opacity=".85" fill="none" stroke="#FFD86B" stroke-width="2">
+      <circle cx="40" cy="42" r="32" stroke-dasharray="4 5"/>
+      <path d="M40 6 L44 14 L40 22 L36 14 Z M40 78 L44 70 L40 62 L36 70 Z"/>
+    </g>
+    <path d="M40 14 C22 14 14 30 18 48 Q20 68 40 70 Q60 68 62 48 C66 30 58 14 40 14 Z" fill="url(#${g})" stroke="${edge}" stroke-width="2.6"/>
+    ${detail}${shine(9, 4.5, 28, 26, -35)}`);
+}
 /** 叶片 */
 function leaf(stops: Array<[number, string]>, edge: string): string {
   const g = uid('jl');
@@ -193,6 +204,11 @@ export function jungleTreasureArtSvg(art: JungleTreasureArt): string {
         <circle cx="40" cy="22" r="4" fill="#FFF3B8"/>${shine(5, 3, 34, 18, -40)}`);
     }
     case 'templeCoin': return disc([[0, '#F0E0B0'], [0.5, '#C9A355'], [1, '#8E6A2E']], '#6E5020', '<path d="M40 28 L44 38 L54 38 L46 45 L49 55 L40 49 L31 55 L34 45 L26 38 L36 38 Z" fill="#F5E6B8"/>');
+    // 上古神兽：金光环绕的神话瑞兽，配色比传说宝物更华丽
+    case 'beastQilin': return beast([[0, '#FFF6C0'], [0.5, '#FFC93C'], [1, '#E08A12']], '#B46A08', '<path d="M26 30 L20 18 L34 26 M54 30 L60 18 L46 26" fill="#FFD86B" stroke="#C98A16" stroke-width="2"/><circle cx="40" cy="44" r="5" fill="#FF8A3D"/>');
+    case 'beastDragon': return beast([[0, '#D8FFF0'], [0.5, '#4FD6A8'], [1, '#1E9E7E']], '#127A62', '<path d="M22 34 Q30 20 40 30 Q50 20 58 34" fill="none" stroke="#0E6E58" stroke-width="3"/><circle cx="32" cy="42" r="2.6" fill="#fff"/><circle cx="48" cy="42" r="2.6" fill="#fff"/>');
+    case 'beastTurtle': return beast([[0, '#E8F6D0'], [0.5, '#8FBF5A'], [1, '#4E7D2E']], '#3B6229', '<path d="M24 42 Q40 20 56 42 Q40 62 24 42 Z" fill="#6FA83C" stroke="#3B6229" stroke-width="2"/><path d="M40 24 L40 58 M28 40 L52 40" stroke="#3B6229" stroke-width="1.6"/>');
+    case 'beastPhoenix': return beast([[0, '#FFE1F0'], [0.5, '#FF7AB8'], [1, '#E0337F']], '#B02463', '<path d="M40 20 Q22 34 30 56 Q40 44 50 56 Q58 34 40 20 Z" fill="#FF9AC8" stroke="#B02463" stroke-width="2"/><circle cx="40" cy="42" r="4" fill="#FFF3B0"/>');
     default: return gem([[0, '#D8FFE0'], [0.5, '#66D6A0'], [1, '#1E9E6B']], '#127A52');
   }
 }

@@ -65,7 +65,7 @@ export function sanitizeBeachProgress(value: unknown): BeachProgress {
   const bestStars: Record<string, number> = {};
   if (isObject(value.bestStars)) {
     for (const [key, val] of Object.entries(value.bestStars)) {
-      if (/^b-\d+$/.test(key) && typeof val === 'number') bestStars[key] = Math.max(1, Math.min(3, Math.floor(val)));
+      if (/^b-\d+$/.test(key) && typeof val === 'number') bestStars[key] = Math.max(1, Math.min(12, Math.floor(val)));
     }
   }
 

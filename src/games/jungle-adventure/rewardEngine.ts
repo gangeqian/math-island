@@ -1,17 +1,24 @@
 import type { LearningRecord } from '../../core/types';
+import { rateStars, starCap } from '../../services/star-reward';
 import { regionConfig } from './jungleConfig';
-import { regionOfLevel } from './jungleLevels';
+import { jungleLevel, regionOfLevel } from './jungleLevels';
 import { ensureJungleProgress } from './progress';
 import type { JungleCompletionResult } from './types';
 
-/** 按首次答对题数评星：5 题三星，3～4 题二星，其余一星 */
-export function jungleStars(firstTryCorrect: number): number {
-  if (firstTryCorrect >= 5) return 3;
-  if (firstTryCorrect >= 3) return 2;
-  return 1;
+/**
+ * 关卡满星数：难度越高、题量越多星越多，封顶 12 颗。
+ * 难度 1~2 给 3 星，每 2 级加 1 星；5 题不加、10 题加 1、20 题加 2。
+ */
+export function jungleStarCap(difficulty: number, questionCount = 5): number {
+  return starCap(difficulty, questionCount);
 }
 
-const STAR_BONUS: Record<number, number> = { 1: 0, 2: 3, 3: 5 };
+/** 按首次答对比例在满星内评星：全对拿满星，答对六成及以上约六成星，其余一星 */
+export function jungleStars(firstTryCorrect: number, questionCount = 5, difficulty = 1): number {
+  return rateStars(firstTryCorrect, questionCount, jungleStarCap(difficulty, questionCount));
+}
+
+const STAR_BONUS: Record<number, number> = { 1: 0, 2: 3, 3: 5, 4: 8, 5: 12, 6: 17, 7: 23, 8: 30, 9: 40, 10: 52, 11: 66, 12: 82 };
 
 /**
  * 丛林通关事务：challengeId 幂等。
@@ -26,10 +33,12 @@ export function commitJungleLevelCompletion(
   carrotCount: number,
   activeAnswerMs: number,
   submissionCount: number,
+  questionCount = 5,
 ): JungleCompletionResult {
   const progress = ensureJungleProgress(record);
   const key = `j-${levelId}`;
-  const stars = jungleStars(firstTryCorrect);
+  const difficulty = jungleLevel(levelId).mappedDifficulty;
+  const stars = jungleStars(firstTryCorrect, questionCount, difficulty);
   const alreadyDone = progress.completedLevels.includes(key);
 
   // 同一局重复提交幂等：不重复发券、金币、胡萝卜
@@ -38,7 +47,8 @@ export function commitJungleLevelCompletion(
   }
 
   const region = regionOfLevel(levelId);
-  const coins = alreadyDone ? 0 : regionConfig(region).coinsPerLevel + STAR_BONUS[stars];
+  const starBonus = STAR_BONUS[stars] ?? 0;
+  const coins = alreadyDone ? 0 : regionConfig(region).coinsPerLevel + starBonus;
   record.totalCoins += coins;
   record.totalCarrots += carrotCount;
   record.lifetimeCarrots += carrotCount;

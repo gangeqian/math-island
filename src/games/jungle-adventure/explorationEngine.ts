@@ -5,6 +5,8 @@ import {
   JUNGLE_ANIMALS, JUNGLE_TREASURES, LEGENDARY_PITY_THRESHOLD, EPIC_PITY_THRESHOLD,
   RARITY_FALLBACK, RARITY_ORDER, REWARD_TYPE_ORDER, REWARD_TYPE_PROBABILITIES,
   TREASURE_RARITY_PROBABILITIES, ULTIMATE_REQUIREMENTS, regionTreasurePool, spotById,
+  STAR_EXCHANGE_COST, SUPER_SURPRISE_COINS, SUPER_SURPRISE_MIN_RARITY_INDEX,
+  BEAST_EXCHANGE_COST, BEAST_EXCHANGE_COINS, MYTHIC_BEAST_IDS,
 } from './jungleConfig';
 import {
   applyAchievementRewards, ensureJungleProgress, evalAchievements,
@@ -117,6 +119,157 @@ function pickAnimal(
 export function canExplore(record: LearningRecord): boolean {
   const progress = ensureJungleProgress(record);
   return progress.explorationTokens > 0 && !progress.pendingExploration;
+}
+
+/** 星星商店兑换价格固定 30 星，不随兑换次数变化 */
+export function starExchangeCost(timesExchanged = 0): number {
+  void timesExchanged;
+  return STAR_EXCHANGE_COST;
+}
+
+export function canExchangeStars(record: LearningRecord): boolean {
+  const progress = ensureJungleProgress(record);
+  return record.starBalance >= starExchangeCost(progress.superSurpriseCount ?? 0);
+}
+
+/** 上古神兽兑换价格固定 80 星，不随兑换次数变化 */
+export function beastExchangeCost(timesExchanged = 0): number {
+  void timesExchanged;
+  return BEAST_EXCHANGE_COST;
+}
+
+export function canExchangeBeast(record: LearningRecord): boolean {
+  const progress = ensureJungleProgress(record);
+  return record.starBalance >= beastExchangeCost(progress.beastExchangeCount ?? 0);
+}
+
+/**
+ * 星星兑换超级惊喜：扣星星，必出史诗及以上宝物，附大额金币并写入图鉴。
+ * 不消耗探险机会，也不影响宝物保底计数；结果直接落盘，刷新不重复。
+ */
+export function exchangeSuperSurprise(
+  record: LearningRecord,
+  region: number,
+  rng: RandomSource = defaultRandom,
+): JungleExplorationResult | null {
+  const progress = ensureJungleProgress(record);
+  const cost = starExchangeCost(progress.superSurpriseCount ?? 0);
+  if (record.starBalance < cost) return null;
+  record.starBalance -= cost;
+  progress.superSurpriseCount = (progress.superSurpriseCount ?? 0) + 1;
+
+  const rarity = pickRarity(rng, SUPER_SURPRISE_MIN_RARITY_INDEX);
+  const pool = regionTreasurePool(region, rarity);
+  const def = JUNGLE_TREASURES[pool[Math.floor(rng.next() * pool.length) % pool.length]] ?? RARITY_FALLBACK[rarity][0];
+  const existing = progress.treasureCollection[def.id];
+  let firstDiscovery = false;
+  let convertedCoins = 0;
+  if (existing) {
+    existing.count += 1;
+    convertedCoins = def.duplicateCoins;
+  } else {
+    progress.treasureCollection[def.id] = { count: 1, firstFoundAt: Date.now() };
+    firstDiscovery = true;
+  }
+  const coins = randomInt(rng, SUPER_SURPRISE_COINS[0], SUPER_SURPRISE_COINS[1]) + (firstDiscovery ? def.firstBonus : 0);
+  record.totalCoins += coins + convertedCoins;
+
+  progress.totalExplorations += 1;
+  progress.log.unshift({
+    time: Date.now(),
+    region,
+    spotId: 'starExchange',
+    rewardType: 'treasure',
+    treasureId: def.id,
+    animalId: null,
+    coins: coins + convertedCoins,
+  });
+  progress.log = progress.log.slice(0, 50);
+  const unlocked = evalAchievements(record);
+  applyAchievementRewards(record, unlocked);
+
+  return {
+    explorationId: `jungle:star:${Date.now().toString(36)}`,
+    spotId: 'starExchange',
+    region,
+    rewardType: 'treasure',
+    treasureId: def.id,
+    treasureName: def.name,
+    rarity,
+    animalId: null,
+    animalFirst: false,
+    coins: coins + convertedCoins,
+    pity: null,
+    firstDiscovery,
+    convertedCoins,
+    unlockedRewards: unlocked,
+    superSurprise: true,
+  };
+}
+
+/**
+ * 星星兑换上古神兽：扣更多星星，必得一只神话档神兽宝物，附超大额金币。
+ * 优先给还没收集过的神兽，集齐后重复兑换折算金币。不消耗探险机会，不影响保底计数。
+ */
+export function exchangeMythicBeast(
+  record: LearningRecord,
+  rng: RandomSource = defaultRandom,
+): JungleExplorationResult | null {
+  const progress = ensureJungleProgress(record);
+  const cost = beastExchangeCost(progress.beastExchangeCount ?? 0);
+  if (record.starBalance < cost) return null;
+  record.starBalance -= cost;
+  progress.beastExchangeCount = (progress.beastExchangeCount ?? 0) + 1;
+
+  // 优先未拥有的神兽，避免重复；全部拥有后随机一只折算金币
+  const missing = MYTHIC_BEAST_IDS.filter((id) => !progress.treasureCollection[id]);
+  const pool = missing.length > 0 ? missing : MYTHIC_BEAST_IDS;
+  const id = pool[Math.floor(rng.next() * pool.length) % pool.length];
+  const def = JUNGLE_TREASURES[id];
+  const existing = progress.treasureCollection[id];
+  let firstDiscovery = false;
+  let convertedCoins = 0;
+  if (existing) {
+    existing.count += 1;
+    convertedCoins = def.duplicateCoins;
+  } else {
+    progress.treasureCollection[id] = { count: 1, firstFoundAt: Date.now() };
+    firstDiscovery = true;
+  }
+  const coins = randomInt(rng, BEAST_EXCHANGE_COINS[0], BEAST_EXCHANGE_COINS[1]) + (firstDiscovery ? def.firstBonus : 0);
+  record.totalCoins += coins + convertedCoins;
+
+  progress.totalExplorations += 1;
+  progress.log.unshift({
+    time: Date.now(),
+    region: 5,
+    spotId: 'starBeast',
+    rewardType: 'specialTreasure',
+    treasureId: id,
+    animalId: null,
+    coins: coins + convertedCoins,
+  });
+  progress.log = progress.log.slice(0, 50);
+  const unlocked = evalAchievements(record);
+  applyAchievementRewards(record, unlocked);
+
+  return {
+    explorationId: `jungle:beast:${Date.now().toString(36)}`,
+    spotId: 'starBeast',
+    region: 5,
+    rewardType: 'specialTreasure',
+    treasureId: id,
+    treasureName: def.name,
+    rarity: 'mythic',
+    animalId: null,
+    animalFirst: false,
+    coins: coins + convertedCoins,
+    pity: null,
+    firstDiscovery,
+    convertedCoins,
+    unlockedRewards: unlocked,
+    mythicBeast: true,
+  };
 }
 
 /**

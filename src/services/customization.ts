@@ -17,8 +17,8 @@ import type {
 import { defaultRandom } from '../math/random';
 import { effortTierFor, type EffortTier } from '../math/difficulty';
 
-/** 造型类别：前五款是兔子本体，后八款是购买解锁的伙伴造型 */
-export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke' | 'explorer';
+/** 造型类别：前五款是兔子本体，后九款是购买解锁的伙伴造型，末两款为特殊造型 */
+export type StyleKind = 'rabbit' | 'bear' | 'fox' | 'panda' | 'tiger' | 'penguin' | 'unicorn' | 'labubu' | 'mengke' | 'dino' | 'explorer' | 'girl';
 
 /** 兔子造型：毛色、耳内色、斑点、耳型，以及是否免费与购买价格 */
 export interface RabbitStyleDef {
@@ -51,11 +51,13 @@ export const RABBIT_STYLES: RabbitStyleDef[] = [
   { id: 'unicorn', name: '梦幻独角兽', description: '额头一只角，身上闪闪发光', fur: '#FDE6F5', furShade: '#EFC4E2', earInner: '#FFB6D9', earType: 'long', spots: false, kind: 'unicorn', basic: false, priceCoins: 4000, priceCarrots: 750 },
   { id: 'labubu', name: '尖牙拉布布', description: '毛茸茸的小怪兽，露出尖尖小牙', fur: '#B9C9A6', furShade: '#93A67C', earInner: '#E6B39C', earType: 'pointy', spots: false, kind: 'labubu', basic: false, priceCoins: 4000, priceCarrots: 750 },
   { id: 'mengke', name: '爱心萌可', description: '粉嘟嘟的小精灵，长发飘飘额头闪着爱心', fur: '#FFC9DD', furShade: '#F0A6C2', earInner: '#FFE3EE', earType: 'none', spots: false, kind: 'mengke', basic: false, priceCoins: 4000, priceCarrots: 750 },
+  { id: 'dino', name: '呆萌小恐龙', description: '背上长着尖尖的骨板，露出软软的小尖牙', fur: '#7CC86B', furShade: '#4E9B45', earInner: '#C8E8A8', earType: 'none', spots: false, kind: 'dino', basic: false, priceCoins: 5000, priceCarrots: 900 },
 ];
 
 /** 传奇探险家只由沙滩区域奖励解锁，不进入可购买列表，保持原有 13 款造型契约不变 */
 export const SPECIAL_STYLES: RabbitStyleDef[] = [
   { id: 'explorer', name: '传奇探险家', description: '戴探险帽、挂罗盘的金色小兔子，沙滩终极荣誉', fur: '#FFE0A3', furShade: '#E7B95F', earInner: '#FFB9C6', earType: 'long', spots: false, kind: 'explorer', basic: false, priceCoins: 0, priceCarrots: 0 },
+  { id: 'girl', name: '探险小女孩', description: '背着小背包、戴着探险帽的小女孩，三个场景一起探险', fur: '#F6C9A0', furShade: '#E0A878', earInner: '#FFD9B8', earType: 'none', spots: false, kind: 'girl', basic: true, priceCoins: 0, priceCarrots: 0 },
 ];
 
 export const ALL_STYLES: RabbitStyleDef[] = [...RABBIT_STYLES, ...SPECIAL_STYLES];
@@ -325,6 +327,14 @@ export function buyAndEatFruit(
   }
   const title = smartTitle(record.eatenFruitCount);
   return { ok: true, animalUnlocked, title, titleChanged: title !== titleBefore, price };
+}
+
+/**
+ * 返回本真：清除最近吃掉的水果染色，让兔子恢复原本造型的毛色。
+ * 只动 rabbitTint，金币、图鉴、聪明值与装扮等其它进度都原样保留。
+ */
+export function restoreNaturalTint(record: LearningRecord): void {
+  record.rabbitTint = null;
 }
 
 /** 从已解锁的动物里随机挑若干只登场，保证数量与顺序每次可能不同 */
